@@ -1,0 +1,10 @@
+PASS WebGL 着色程序链接可运行且显影膜可见（A18① 硬判据） ([{"name":"","ok":true},{"name":"","ok":true},{"name":"","ok":true},{"name":"","ok":true},{"name":"","ok":true},{"name":"","ok":true},{"name":"","ok":true}])
+PASS 用户原场景 plateY=-0.95 横放条形渲染成功
+PASS 皿面亮纹在 S 侧与 N 侧形成两个分离的纹理团核（左核 x<−0.8、右核 x>+0.8） ({"cxL":-1.15,"cxR":1.15,"wBip":1,"foci":[[1.37,0],[-1.37,0]]})
+PASS plateY -2.0→-1.4→-0.95→-0.5 每档液层图纹像素显著变化 ([{"frac":0.478,"rms":76.1},{"frac":0.442,"rms":70.7},{"frac":0.47,"rms":69.4}])
+PASS tiltDeg 0→30→60→90° 磁铁倾角改变时液层图纹连续显著重构 ([{"frac":0.486,"rms":70.9},{"frac":0.496,"rms":67.6},{"frac":0.357,"rms":57.2}])
+PASS Bloch 中面位于磁铁几何中心 (0,0,0) 而非旧版 N 极外侧 (half+gap,0,0) ({"name":"bloch","pos":[0,0,0],"showLines":true})
+PASS N 极贴面曼陀罗回归检查（中心暖陶土色正常渲染） ({"northMean":[137,84,68]})
+PASS 全程 0 console.error、0 未捕获异常（含 GLSL 编译） ({"consoleErrs":[],"pageErrs":[]})
+
+SUMMARY: passed=8 failed=0

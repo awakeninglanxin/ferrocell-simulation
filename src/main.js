@@ -1,0 +1,512 @@
+// main.js —— 主控制：applyParam 唯一入口、播放、拖动、分屏、只读结果 HUD
+(function () {
+  'use strict';
+
+  const errBox = document.getElementById('errBox');
+  function showError(msg) {
+    if (!errBox) return;
+    errBox.style.display = 'block';
+    errBox.textContent = '⚠️ 运行错误：' + msg;
+  }
+  window.onerror = function (msg, src, line, col) {
+    showError(msg + ' @' + line + ':' + col);
+    return false;
+  };
+
+  function toast(msg) {
+    let t = document.getElementById('toast');
+    if (!t) { t = document.createElement('div'); t.id = 'toast'; document.body.appendChild(t); }
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(t._tm); t._tm = setTimeout(() => t.classList.remove('show'), 1700);
+  }
+
+  const PLACE_TEXT = { north: 'N极正上方贴面', south: 'S极正上方贴面', bloch: 'Bloch中面', dish: '培养皿水平液层' };
+  const COLOR_TEXT = ['Ferrocell光丝显影', '磁标势等势线 Φ_m', '法向漏磁 |B·n|', '场强 |B|'];
+
+  const mainCfg = defaultCfg({ placeMode: 'north', colorMode: 0 });
+  let V = null, dock = null;
+  let spinMode = false, spinAngle = 0, dragMode = false;
+  let splitViews = [], splitOpen = false;
+  let linesTimer = null, glowTimer = null;
+  const clock = new THREE.Clock();
+  let fpsFrames = 0, fpsTime = 0, lastHudTime = 0;
+  window.__frameCount = 0;
+
+  function scheduleLines() {
+    clearTimeout(linesTimer);
+    linesTimer = setTimeout(() => { if (V) V.buildLines(); }, 110);
+  }
+
+  function scheduleGlow() {
+    clearTimeout(glowTimer);
+    glowTimer = setTimeout(() => { if (V) V.buildGlowField(); }, 130);
+  }
+
+  function getCfg() { return V.cfg; }
+
+  // 磁铁整体姿态：先绕世界 Z 轴倾斜 tiltDeg，再绕世界 Y 轴整体旋转 spinDeg
+  // （spinDeg 即「旋转磁铁」按钮背后的角度，手动滑条与自动旋转共用同一个角）
+  function applyMagnetOrientation() {
+    const c = V.cfg;
+    const qTilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), (c.tiltDeg || 0) * Math.PI / 180);
+    const qSpin = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (c.spinDeg || 0) * Math.PI / 180);
+    V.pose.quat.copy(qSpin).multiply(qTilt);
+    V.magnetObj.quaternion.copy(V.pose.quat);
+    V.magnetObj.updateMatrixWorld(true);
+  }
+
+  function applyParam(key, val) {
+    const c = V.cfg;
+    c[key] = val;
+    switch (key) {
+      case 'type':
+        spinAngle = 0; spinMode = false; c.spinDeg = 0;
+        if (val === 'array') {
+          // 论文多极阵列：极面正对培养皿、黑底 6 色彩灯反射判亮；保留全部原条形/环形参数
+          c.placeMode = 'dish'; c.colorMode = 0; c.layerMode = 0;
+          c.ledPalette = 3; c.arrayView = 1; c.plateY = 0.18;
+          c.ledRadius = 2.62; c.ledHeight = 0.32; c.reflectMix = 4.2;
+          c.gain = 1.15; c.opacity = 0.96; c.showLines = false; c.showGlow = false;
+          c.tiltDeg = 0; c.soft = 0.28;
+          V.pose.pos.set(0, 0, 0);
+        }
+        V.pose.quat.identity();
+        V.buildMagnet();
+        V.buildFilms();
+        V.buildLines();
+        V.buildGlowField();
+        V.setView(val === 'array' ? 'top' : 'north');
+        if (dock) dock._setViewHighlight(val === 'array' ? 'top' : 'north');
+        dock._syncVisibility();
+        break;
+      case 'arrayN': case 'arrayOuter': case 'arrayInnerR': case 'arrayPoleR': case 'arrayView':
+        V.buildMagnet(); V.buildFilms(); scheduleLines(); scheduleGlow();
+        break;
+      case 'half': case 'R':
+      case 'cylShape': case 'cylHalf': case 'cylR': case 'cylH':
+        V.buildMagnet(); V.buildFilms(); scheduleLines(); scheduleGlow();
+        if (dock) dock._syncVisibility();
+        break;
+      case 'M': case 'soft': case 'density': case 'steps':
+        scheduleLines(); scheduleGlow(); V.syncFilmUniforms();
+        break;
+      case 'tiltDeg':
+        // 磁铁轴向倾角（绕世界 Z 轴）：0°=水平横放（S左N右），+90°=N 极竖直朝上；姿态变化只动变换矩阵，场采样经 uInvModel 实时同源更新
+        applyMagnetOrientation();
+        V.applyFilm();
+        break;
+      case 'spinDeg':
+        // 磁铁整体旋转角（绕世界 Y 轴）：与「旋转磁铁」自动旋转共用同一角度；手动调节时暂停自动旋转
+        if (spinMode) { spinMode = false; if (dock && dock._syncSpinButton) dock._syncSpinButton(false); }
+        spinAngle = (val || 0) * Math.PI / 180;
+        applyMagnetOrientation();
+        V.applyFilm();
+        break;
+      case 'placeMode':
+        // 极贴面正视：默认隐去穿镜头的放射磁力线并提高膜不透明度（避免下方磁铁方块硬边透出）；用户仍可手动勾回
+        if (val === 'north' || val === 'south') { c.showLines = false; c.opacity = 0.96; }
+        else if (val === 'dish' || val === 'bloch') { c.showLines = true; if (c.opacity > 0.95) c.opacity = 0.86; }
+        V.applyFilm();
+        if (val === 'north' || val === 'south') { V.setView(val); if (dock) dock._setViewHighlight(val); }
+        else if (val === 'dish') { V.setView('iso'); if (dock) dock._setViewHighlight('iso'); }
+        else if (val === 'bloch') { V.setView('side'); if (dock) dock._setViewHighlight('side'); }
+        if (dock) dock._syncVisibility(); // A12④：placeMode 改变时同步显隐 gap / plateY 等专属控件
+        break;
+      case 'layerMode':
+        if (dock) dock._syncVisibility();
+        break;
+      case 'colorMode':
+        V.syncFilmUniforms();
+        dock._syncVisibility();
+        break;
+      case 'gap':
+      case 'plateY': {
+        // 距离远近变化：膜物理位置改变 → 采样到的 B/Φ 改变；相机与 target 同步刚性平移，保持膜在画面中不跑位、不混入透视缩放
+        const prevP = new THREE.Vector3();
+        if (V.activeFilm) V.activeFilm.getWorldPosition(prevP);
+        V.applyFilm();
+        const nextP = new THREE.Vector3();
+        if (V.activeFilm) V.activeFilm.getWorldPosition(nextP);
+        const delta = nextP.sub(prevP);
+        V.camera.position.add(delta);
+        V.controls.target.add(delta);
+        V.controls.update();
+        break;
+      }
+      case 'showPlate': case 'filmSize': case 'showMagnetBody': case 'fig4Paper':
+        V.applyFilm();
+        break;
+      case 'showLines':
+        V.lineGroup.visible = val; break;
+      case 'lineOpacity':
+        V.lineGroup.children.forEach(l => { l.material.opacity = val; });
+        break;
+      case 'showGlow': case 'showGlowFull': case 'showGlowWeave':
+        if (V.lightGroup && V.lightGroup.children.length === 0 && c.showGlow) V.buildGlowField();
+        V.syncFilmUniforms();
+        break;
+      case 'glowAz': case 'glowRim':
+        scheduleGlow(); break;
+      case 'glowPalette':
+        V.buildGlowField(); break;
+      case 'showLabels':
+        V.updateLabels(); break;
+      case 'bgDark':
+        applyBg(V, val);
+        break;
+      default:
+        V.syncFilmUniforms();
+    }
+    V.applyFilm(); // 确保 uniform 与膜可见状态同步
+    if (splitViews.length) syncSplitFromMain(key, val);
+    if (dock) dock._syncValues();
+  }
+
+  // 分屏对比的两个独立视图必须与主视图共享磁铁姿态与物理参数（老师 2026-12-26 反馈：调 tilt° 分屏磁铁不动）
+  function syncSplitFromMain(key) {
+    const c = V.cfg;
+    for (const s of splitViews) {
+      const sc = s.cfg;
+      const shared = ['type','half','R','cylShape','cylHalf','cylR','cylH','showMagnetBody','fig4Paper','M','soft','tiltDeg','spinDeg','gap','plateY','filmSize','discR',
+        'gain','opacity','showPlate','showLines','lineOpacity','density','steps','showLabels',
+        'ledN','ledRadius','ledHeight','ledPalette','scatter','layerMode','reflectMix','spiralMix',
+        'spiralK','fieldTwist','arrayN','arrayOuter','arrayInnerR','arrayPoleR','arrayView',
+        'showGlow','showGlowFull','showGlowWeave','glowAz','glowRim','glowWidth','glowGain','glowPalette'];
+      for (const k of shared) sc[k] = c[k];
+      s.pose.pos.copy(V.pose.pos);
+      s.pose.quat.copy(V.pose.quat);
+      s.magnetObj.position.copy(V.magnetObj.position);
+      s.magnetObj.quaternion.copy(V.magnetObj.quaternion);
+      s.magnetObj.updateMatrixWorld(true);
+      if (key === 'type' || key === 'half' || key === 'R' || key === 'cylShape' || key === 'cylHalf' ||
+          key === 'cylR' || key === 'cylH' || key === 'arrayN' ||
+          key === 'arrayOuter' || key === 'arrayInnerR' || key === 'arrayPoleR') {
+        s.buildMagnet(); s.buildFilms(); s.buildLines(); s.buildGlowField();
+      } else if (key === 'M' || key === 'soft' || key === 'density' || key === 'steps') {
+        s.buildLines(); s.buildGlowField();
+      } else if (key === 'glowAz' || key === 'glowRim' || key === 'glowPalette' || key === 'showGlow') {
+        s.buildGlowField();
+      }
+      s.applyFilm();
+    }
+  }
+
+  function applyBg(view, dark) {
+    const hex = dark ? 0x0d1522 : 0xeef2f7;
+    view.scene.background.setHex(hex);
+    if (view.scene.fog) view.scene.fog.color.setHex(hex);
+  }
+
+  function setView(name) {
+    V.setView(name);
+    if (dock) dock._setViewHighlight(name);
+  }
+
+  function toggleSpin() {
+    spinMode = !spinMode;
+    if (spinMode) {
+      spinAngle = (V.cfg.spinDeg || 0) * Math.PI / 180;
+      if (V.cfg.placeMode !== 'dish') {
+        applyParam('placeMode', 'dish'); // 自动切到培养皿液层并转到斜视，保证「有图且看得见动」
+      } else {
+        setView('iso');
+      }
+      toast('旋转中：磁铁在培养皿液层下方自转，液层显影与磁力线实时变化');
+    } else toast('已暂停旋转');
+    return spinMode;
+  }
+
+  function toggleDrag() {
+    dragMode = !dragMode;
+    V.controls.enabled = !dragMode;
+    document.getElementById('hintBar').textContent = dragMode
+      ? '✋ 拖动磁铁模式：在画面上按住橙色磁铁拖动（再点关闭恢复转视角）'
+      : '🖱 左键旋转视角 · 滚轮缩放 · 右键平移';
+    return dragMode;
+  }
+
+  function openSplitViews() {
+    const L = document.querySelector('#split .halfL');
+    const R = document.querySelector('#split .halfR');
+    if (!L._cv) {
+      const c1 = document.createElement('canvas'); // 占位避免 WebGL 多重 canvas 混乱，直接用 div
+      L.innerHTML = '<div class="cap">左 · 侧视培养皿液层（Bloch/扇状磁力线）</div><div class="cvL" style="position:absolute;inset:0"></div>';
+      R.innerHTML = '<div class="cap">右 · N极正上方贴面（Ferrocell曼陀罗）</div><div class="cvR" style="position:absolute;inset:0"></div>';
+      L._cv = true;
+    }
+    splitViews = [
+      makeView(L.querySelector('.cvL'), defaultCfg({ placeMode: 'dish', type: 'bar', colorMode: 2, filmSize: 6.0, opacity: 0.85, showLines: true }), {}),
+      makeView(R.querySelector('.cvR'), defaultCfg({ placeMode: 'north', type: 'bar', colorMode: 0, showLines: false }), {})
+    ];
+    splitViews[0].setView('side');
+    splitViews[1].setView('north');
+    syncSplitFromMain('init');
+  }
+
+  function toggleSplit() {
+    splitOpen = !splitOpen;
+    const el = document.getElementById('split');
+    if (splitOpen) {
+      if (!splitViews.length) openSplitViews();
+      el.classList.add('on');
+      el.style.display = 'block'; // F16：display none→block 可测
+      splitViews.forEach(s => s.resize());
+    } else {
+      el.classList.remove('on');
+      el.style.display = 'none';
+    }
+    return splitOpen;
+  }
+
+  function presetGlow3D() {
+    const c = V.cfg;
+    c.showGlow = true; c.showGlowFull = true; c.showGlowWeave = false;
+    c.tiltDeg = c.type === 'bar' ? 90 : 0; c.spinDeg = 0; c.glowPalette = 0; c.glowGain = 0.65; c.bgDark = true;
+    spinAngle = 0; spinMode = false;
+    c.placeMode = 'dish'; c.showPlate = false; c.showLines = false;
+    c.plateY = -0.95; c.opacity = 0.62;
+    V.pose.pos.set(0, 0, 0); V.magnetObj.position.set(0, 0, 0);
+    applyMagnetOrientation();
+    applyBg(V, true);
+    V.buildGlowField();
+    V.applyFilm();
+    V.setView('glow');
+    if (dock) { dock._setViewHighlight('glow'); dock._syncValues(); dock._syncVisibility(); }
+    toast('已开启完整 3D 全空间光磁力线包裹（N→S 闭合回流线束 + 经纬伞盖；取消「闭合回流光线束」可只看参考图扁伞）');
+    return true;
+  }
+
+  function presetSameSource() {
+    const c = V.cfg;
+    c.colorMode = 0; c.layerMode = 0; c.placeMode = 'dish'; c.showPlate = true;
+    c.showLines = true; c.lineOpacity = 0.55;
+    c.showGlow = true; c.showGlowFull = true; c.showGlowWeave = false;
+    c.tiltDeg = 0; c.spinDeg = 0; c.glowPalette = 1; c.bgDark = true;
+    spinAngle = 0; spinMode = false;
+    c.reflectMix = 3.4; c.gain = 1.0; c.opacity = 0.78;
+    V.pose.pos.set(0, 0, 0); V.magnetObj.position.set(0, 0, 0);
+    applyMagnetOrientation();
+    applyBg(V, true);
+    V.buildLines(); V.buildGlowField(); V.applyFilm();
+    V.setView('iso');
+    if (dock) { dock._setViewHighlight('iso'); dock._syncValues(); dock._syncVisibility(); }
+    toast('3D 光磁力线（沿 B）与 2D Ferrocell 光丝（|B̂·N̂|<T）严格同源：同一 B(r)，文献称两族曲线约 90° 偏移');
+    return true;
+  }
+
+  function resetMagnet() {
+    spinAngle = 0; spinMode = false; V.pose.pos.set(0, 0, 0); V.pose.quat.identity();
+    V.magnetObj.position.set(0, 0, 0); V.magnetObj.quaternion.identity();
+    V.cfg.tiltDeg = 0; V.cfg.spinDeg = 0;
+    V.buildLines(); V.applyFilm();
+    V.setView('north');
+    if (dock) { dock._setViewHighlight('north'); dock._syncValues(); dock._syncVisibility(); }
+    toast('已复位磁铁姿态并切回 N 极贴面视图');
+  }
+
+  function presetArray() {
+    const c = V.cfg;
+    c.type = 'array'; c.arrayN = 12; c.arrayOuter = 1.72; c.arrayInnerR = 0.80; c.arrayPoleR = 0.44;
+    c.placeMode = 'dish'; c.colorMode = 0; c.layerMode = 0; c.arrayView = 1;
+    c.ledPalette = 3; c.ledN = 36; c.ledRadius = 2.62; c.ledHeight = 0.32;
+    c.scatter = 0.022; c.reflectMix = 5.0; c.gain = 1.15; c.opacity = 0.96;
+    c.plateY = 0.18; c.filmSize = 5.2; c.discR = 2.2; c.tiltDeg = 0; c.spinDeg = 0;
+    c.showLines = false; c.showGlow = false; c.showPlate = true; c.showLabels = false;
+    spinAngle = 0; spinMode = false;
+    V.pose.pos.set(0, 0, 0); V.pose.quat.identity();
+    V.magnetObj.position.set(0, 0, 0); V.magnetObj.quaternion.identity();
+    V.magnetObj.updateMatrixWorld(true);
+    V.buildAll(); V.setView('top');
+    if (dock) { dock._setViewHighlight('top'); dock._syncValues(); dock._syncVisibility(); }
+    toast('已复现论文多极阵列 Ferrocell 仿真：同一 B=−∇Φ + Gardi 逐灯反射判亮，黑底彩灯 + 可勾「仅/叠加」分层');
+    return true;
+  }
+
+  function presetFig4() {
+    const c = V.cfg;
+    c.type = 'cyl'; c.cylShape = 'cube'; c.cylHalf = 1.27; c.cylR = 1.27; c.cylH = 0.635;
+    c.M = 2.2; c.soft = 0.20;
+    c.placeMode = 'dish'; c.plateY = 1.05; c.filmSize = 5.2; c.discR = 2.2;
+    c.colorMode = 0; c.layerMode = 0; c.arrayView = 0;
+    c.ledN = 36; c.ledRadius = 2.62; c.ledHeight = 0.32; c.ledPalette = 0;
+    c.scatter = 0.022; c.reflectMix = 5.0; c.gain = 1.15; c.opacity = 0.96; c.bgDark = true;
+    c.tiltDeg = 0; c.spinDeg = 0;
+    c.showPlate = true; c.showLines = false; c.showGlow = false; c.showLabels = false;
+    c.showMagnetBody = false; c.fig4Paper = true;
+    spinAngle = 0; spinMode = false;
+    V.pose.pos.set(0, 0, 0);
+    applyMagnetOrientation();
+    applyBg(V, true);
+    V.buildAll();
+    V.setView('top');
+    V.controls.target.set(0, c.plateY, 0);
+    V.camera.position.set(0, c.plateY + 6.6, 0.02);
+    V.camera.lookAt(V.controls.target);
+    V.controls.syncFromCamera();
+    V.applyFilm();
+    if (dock) { dock._setViewHighlight('top'); dock._syncValues(); dock._syncVisibility(); }
+    toast('已复现 Gardi 2021 Fig.4：有限体方块/圆柱磁铁 dipole view + 36 灯 |B̂·N̂|<T，双黑孔与中央竖直光帘');
+    return true;
+  }
+
+  function resetAll() {
+    spinMode = false; dragMode = false; spinAngle = 0;
+    V.pose.pos.set(0, 0, 0); V.pose.quat.identity();
+    V.cfg = defaultCfg({ placeMode: 'north' });
+    V.buildAll();
+    V.lineGroup.children.forEach(l => l.material.opacity = V.cfg.lineOpacity);
+    applyBg(V, V.cfg.bgDark);
+    V.setView('north');
+    if (dock) { dock._setViewHighlight('north'); dock._syncVisibility(); }
+    document.getElementById('hintBar').textContent = '🖱 左键旋转视角 · 滚轮缩放 · 右键平移';
+    toast('已恢复全部默认参数');
+  }
+
+  function onLayout() {
+    if (V) V.resize();
+    splitViews.forEach(s => s.resize());
+  }
+
+  function setupMagnetDrag() {
+    const dom = V.renderer.domElement;
+    const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+    let plane = new THREE.Plane(), offset = new THREE.Vector3(), hitP = new THREE.Vector3(), dragging = false;
+    function setNdc(e) {
+      const r = dom.getBoundingClientRect();
+      ndc.x = ((e.clientX - r.left) / r.width) * 2 - 1;
+      ndc.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+    }
+    dom.addEventListener('pointerdown', e => {
+      if (!dragMode) return;
+      setNdc(e); ray.setFromCamera(ndc, V.camera);
+      const hits = ray.intersectObject(V.magnetObj, true);
+      if (hits.length) {
+        dragging = true;
+        const n = new THREE.Vector3(); V.camera.getWorldDirection(n);
+        plane.setFromNormalAndCoplanarPoint(n, hits[0].point);
+        if (ray.ray.intersectPlane(plane, hitP)) offset.subVectors(V.pose.pos, hitP);
+      }
+    });
+    window.addEventListener('pointermove', e => {
+      if (!dragging || !dragMode) return;
+      setNdc(e); ray.setFromCamera(ndc, V.camera);
+      if (ray.ray.intersectPlane(plane, hitP)) {
+        V.pose.pos.copy(hitP).add(offset);
+        V.pose.pos.x = Math.max(-2.5, Math.min(2.5, V.pose.pos.x));
+        V.pose.pos.y = Math.max(-1.5, Math.min(1.8, V.pose.pos.y));
+        V.pose.pos.z = Math.max(-2.5, Math.min(2.5, V.pose.pos.z));
+        V.magnetObj.position.copy(V.pose.pos);
+        V.applyFilm();
+      }
+    });
+    const up = () => { dragging = false; };
+    window.addEventListener('pointerup', up);
+    dom.addEventListener('pointerleave', up);
+  }
+
+  function updateHud() {
+    const c = V.cfg;
+    const hud = document.getElementById('resHud');
+    const placeTxt = PLACE_TEXT[c.placeMode] + (c.placeMode === 'north' || c.placeMode === 'south'
+      ? '（gap=' + c.gap.toFixed(2) + '）' : (c.placeMode === 'dish' ? '（plateY=' + c.plateY.toFixed(2) + '）' : ''));
+    let fieldTxt = '-', distTxt = '-';
+    if (V.activeFilm) {
+      const wp = new THREE.Vector3(); V.activeFilm.getWorldPosition(wp);
+      const magP = new THREE.Vector3(); V.magnetObj.getWorldPosition(magP);
+      distTxt = wp.distanceTo(magP).toFixed(3);
+      const lp = wp.applyMatrix4(new THREE.Matrix4().copy(V.magnetObj.matrixWorld).invert());
+      const bv = Physics.bLocal(lp.x, lp.y, lp.z, c);
+      fieldTxt = Math.sqrt(bv.x * bv.x + bv.y * bv.y + bv.z * bv.z).toFixed(2);
+    }
+    hud.innerHTML =
+      '<div><span class="tagmode">' + ((c.colorMode === 0 ? 'Ferrocell 光丝显影(Gardi严格)' : COLOR_TEXT[c.colorMode]) || '') + '</span></div>' +
+      '<div class="rowline"><span>磁铁</span><b>' + (c.type === 'bar' ? '条形 (半长 ' + c.half.toFixed(2) + ')' : (c.type === 'array' ? ('多极阵列 (' + c.arrayN + ' 极)') : (c.type === 'cyl' ? ((c.cylShape === 'cylinder' ? '圆柱' : '方块') + ' (半长 ' + c.cylHalf.toFixed(2) + ', 半宽 ' + c.cylR.toFixed(2) + ')') : '环形 (R=' + c.R.toFixed(2) + ')'))) + '</b></div>' +
+      '<div class="rowline"><span>显影位置</span><b>' + placeTxt + '</b></div>' +
+      '<div class="rowline"><span>距离/场强</span><b>d=' + distTxt + ' |B|=' + fieldTxt + '</b></div>' +
+      '<div class="rowline"><span>' + (c.colorMode === 0 ? '显影公式' : '公式同源') + '</span><b>' + (c.colorMode === 0 ? '|B̂·N̂|<T 同一B场' : 'B=−∇Φ') + '</b></div>' +
+      '<div class="rowline"><span>渲染</span><b>' + (window.__fpsVal || 60) + ' fps · 线 ' + V.lineGroup.children.length + ' 根</b></div>';
+  }
+
+  function animate() {
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.05, clock.getDelta());
+    window.__frameCount++;
+    fpsFrames++; fpsTime += dt;
+    if (fpsTime >= 0.5) { window.__fpsVal = Math.round(fpsFrames / fpsTime); fpsFrames = 0; fpsTime = 0; }
+
+    V.controls.update();
+    if (spinMode) {
+      spinAngle += dt * 1.1;
+      V.cfg.spinDeg = ((spinAngle * 180 / Math.PI) % 360 + 360) % 360;
+      applyMagnetOrientation();
+      if (dock && dock._syncSpinValue) dock._syncSpinValue();
+      V.applyFilm();
+    } else {
+      V.applyFilm();
+    }
+    if (typeof LightField !== 'undefined' && V.cfg.showGlow) LightField.sync(V);
+    V.renderer.render(V.scene, V.camera);
+
+    if (splitOpen) {
+      splitViews.forEach((s, i) => {
+        if (i === 0 && spinMode) {
+          s.pose.quat.copy(V.pose.quat);
+          s.magnetObj.quaternion.copy(V.pose.quat);
+        }
+        s.controls.update();
+        s.applyFilm();
+        s.renderer.render(s.scene, s.camera);
+      });
+    }
+    const now = performance.now();
+    if (now - lastHudTime > 350) { lastHudTime = now; updateHud(); }
+  }
+
+  function start() {
+    V = makeView(document.getElementById('app'), mainCfg, {
+      isPrimary: true,
+      onPlaceModeChange: (pm) => applyParam('placeMode', pm)
+    });
+    setupMagnetDrag();
+    dock = createDock({
+      getCfg,
+      applyParam,
+      setView,
+      toggleSpin,
+      toggleDrag,
+      toggleSplit,
+      resetMagnet,
+      resetAll,
+      presetGlow3D,
+      presetSameSource,
+      presetArray,
+      presetFig4,
+      onLayout
+    });
+    V.setView('north');
+    updateHud();
+    animate();
+
+    // 验收测试接口（CDP 驱动）
+    window.__app = {
+      get V() { return V; },
+      get dock() { return dock; },
+      applyParam, setView, presetGlow3D, presetSameSource, presetArray, presetFig4,
+      isSpinning: () => spinMode,
+      getSpinDeg: () => V.cfg.spinDeg,
+      isSplitOpen: () => splitOpen
+    };
+    window.__ready = true;
+  }
+
+  try {
+    if (typeof THREE === 'undefined') throw new Error('Three.js 未加载');
+    start();
+  } catch (e) {
+    showError(e && e.stack ? e.stack : String(e));
+    const d = document.createElement('div');
+    d.style.cssText = 'position:fixed;inset:20px;background:#fff;color:#b91c1c;padding:20px;font:14px monospace;z-index:99999;white-space:pre-wrap';
+    d.textContent = '初始化失败：\n' + (e && e.stack ? e.stack : e);
+    document.body.appendChild(d);
+  }
+})();

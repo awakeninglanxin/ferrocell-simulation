@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>磁显影仿真 · 总入口</title>
+<style>
+body{font-family:"Microsoft YaHei",sans-serif;background:#ffffff;color:#1f2937;max-width:880px;margin:36px auto;padding:0 20px;line-height:1.7}
+h1{font-size:22px;margin-bottom:8px}
+.card{display:flex;flex-wrap:wrap;gap:16px;margin:22px 0}
+a.btn{display:block;flex:1;min-width:240px;border:1px solid #93c5fd;background:#eff6ff;border-radius:10px;padding:16px;text-decoration:none;color:#1e40af}
+a.btn b{font-size:17px}
+ul{font-size:14px;color:#374151}
+code{background:#f3f4f6;padding:1px 5px;border-radius:4px}
+</style>
+</head>
+<body>
+<h1>3D 磁显影仿真 · Ferrocell 完善版</h1>
+<p>基于老师元宝对话最后一轮（<code>j7QVvRrwSfWI</code>）产物完善：统一 <code>B = −∇Φ</code> 同源公式，N 极正上方贴面曼陀罗，参数面板全部收纳进右侧浮窗（白底、可收起、拖左缘调宽、数字可直接输入）。</p>
+<div class="card">
+  <a class="btn" href="磁显影仿真_桌面版.html"><b>打开桌面版 →</b><br>宽屏右浮窗 300px，全部滑条与按钮在右侧</a>
+</div>
+<ul>
+  <li><b>显色模型 5 档可切</b>：默认档「Ferrocell光丝/双极ζ(分层)」内可三选一——仅 Ferrocell 光丝（Gardi 论文严格判亮 |B̂·N̂|&lt;T，逐灯平均，与 3D 磁力线同一 B(r)，文献称约 90° 偏移）/ 仅双极 ζ（莫比乌斯 horocycle 对照）/ 两者叠加；另有磁标势等势线 Φ_m / 法向漏磁 |B·n| / 场强 |B| / 双极ζ复势纯对照。切换时只显示当前层有效的滑条。</li>
+  <li><b>显影膜位置 4 档可切</b>：N 极正上方贴面（默认）/ S 极正上方贴面 / Bloch 中面（位于磁铁中心）/ 培养皿水平液层。横放磁铁时液层自动呈 N、S 正下方双涡核 + 相连沙漏带纹理，磁铁远近、位置、倾角（tilt° 滑条）任意改变均由同一 3D→2D 正交投影双极 ζ 公式连续映射、不发散不出错。</li>
+  <li><b>3D 全空间光磁力线（与 2D 严格同源，非投影假线）</b>：经线沿同一 B=−∇Φ 在三维空间 RK2 积分，纬环为磁通管同轴截面圆；「✨ 一键开启 3D 光网穹顶全景」纯看立体光网，「🔗 3D+2D 同源对照」同屏叠加 3D 磁力线与 2D Gardi 光丝，直接对照同一 B(r) 驱动的三维场线与二维反射亮线。</li>
+  <li><b>源码与构建</b>：修改 <code>src/*.js</code> / <code>src/style.css</code> 后运行 <code>python build.py</code> 重新生成，不要直接手改生成的 HTML。</li>
+</ul>
+</body>
+</html>

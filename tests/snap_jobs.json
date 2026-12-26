@@ -1,0 +1,44 @@
+[
+  {
+    "name": "sp1_default_mix_full.png",
+    "canvasOnly": false,
+    "js": "A.applyParam('type','bar'); A.applyParam('ledPalette',0); A.applyParam('ledN',36); A.applyParam('ledHeight',0.55); A.applyParam('ledRadius',3.55); A.applyParam('scatter',0.018); A.applyParam('reflectMix',0.62); A.applyParam('spiralMix',0.55); A.applyParam('colorMode',0); A.applyParam('placeMode','north'); A.applyParam('gain',1.0); A.applyParam('discR',2.2); A.applyParam('spiralK',4.2); A.applyParam('spiralArms',13); A.applyParam('fieldTwist',0.35);",
+    "wait": 900
+  },
+  {
+    "name": "sp1_default_mix_canvas.png",
+    "canvasOnly": true,
+    "js": "A.setView('north');",
+    "wait": 800
+  },
+  {
+    "name": "sp2_pure_gardi_led36.png",
+    "canvasOnly": true,
+    "js": "A.applyParam('colorMode',0); A.applyParam('placeMode','north'); A.applyParam('ledPalette',0); A.applyParam('ledN',36); A.applyParam('ledHeight',0.55); A.applyParam('spiralMix',0); A.applyParam('reflectMix',1.0);",
+    "wait": 900
+  },
+  {
+    "name": "sp3_pure_gardi_led1.png",
+    "canvasOnly": true,
+    "js": "A.applyParam('colorMode',0); A.applyParam('placeMode','north'); A.applyParam('spiralMix',0); A.applyParam('reflectMix',1.4); A.applyParam('ledPalette',0); A.applyParam('ledN',1); A.applyParam('ledHeight',0.8);",
+    "wait": 900
+  },
+  {
+    "name": "sp4_gardi_rgby_led36.png",
+    "canvasOnly": true,
+    "js": "A.applyParam('colorMode',0); A.applyParam('placeMode','north'); A.applyParam('spiralMix',0); A.applyParam('reflectMix',1.0); A.applyParam('ledPalette',1); A.applyParam('ledN',36);",
+    "wait": 900
+  },
+  {
+    "name": "sp5_pure_loxodrome_cm4.png",
+    "canvasOnly": true,
+    "js": "A.applyParam('colorMode',4); A.applyParam('placeMode','north'); A.applyParam('spiralK',4.2); A.applyParam('spiralArms',13); A.applyParam('fieldTwist',0.35);",
+    "wait": 900
+  },
+  {
+    "name": "sp6_coolwarm_double_helix.png",
+    "canvasOnly": true,
+    "js": "A.applyParam('colorMode',0); A.applyParam('placeMode','north'); A.applyParam('ledPalette',2); A.applyParam('reflectMix',0.30); A.applyParam('spiralMix',1.1);",
+    "wait": 900
+  }
+]

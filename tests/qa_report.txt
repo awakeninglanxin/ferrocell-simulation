@@ -1,0 +1,19 @@
+PASS 全部 input/button/select 归属 #cdDock（0 漏网） (110 个控件)
+PASS 画布在视口内且 max(canvas.right) < dock.left（不与浮窗同侧） (cRight=1134, dLeft=1140)
+PASS 左上结果牌为纯只读（无 input/button）
+PASS N极贴面显影膜真实渲染（程序链接正常 + 中心像素暖陶土色而非裸露磁铁红盖/空背景） ({"avg":[118,70,60],"filmVis":true,"progCount":3,"badProg":0})
+PASS 浮窗收起/展开宽度切换正确且画布让位跟随 --cd-w ({"w0":300,"w1":40,"w2":300,"cr0":1134,"cr1":1394,"dr1":1400,"okWhenFolded":true})
+PASS 拖左缘手柄 60px 浮窗宽度实时增大且画布同步让位 ({"dw":360,"cr":1074,"dl":1080})
+PASS N241 数字输入口与滑条同源同步 ({"cfgM":3.7,"rangeVal":"3.7"})
+PASS A12④ 切显色模式后专属滑条重建（Ferrocell 滑条已移除、漏磁滑条出现） ({"hasLedAt0":true,"ledStillThereAt2":false,"hasAbsorb":true,"cm":1})
+PASS 画布截图非空且不同模式像素差异明显（非同一张图） (c1=757674B, c2=335335B)
+PASS 播放旋转时培养皿显影与磁力线真实变化、自动切到有液层的视角 ({"spinChanged":true,"placeMode":"dish","spinningStopped":true})
+PASS 分屏 overlay display 三态 none→block→none，且开/关后浮窗外按钮数仍为 0 ({"d0":"none","d1":"block","d2":"none","outsideCount":0})
+PASS A12④ placeMode 按钮点击同步显隐 gap/plateY，label 单击复选框只翻转一次 ({"dishState":{"gap":"none","plateY":"block","place":"dish"},"flippedOnce":true,"northState":{"gap":"block","plateY":"none"}})
+PASS 界面精简：双极ζ/经纬伞面已移除、按钮改名、gap 范围 ±2、默认 6 色彩灯 ({"mode4":false,"mode4Btn":false,"ferroBtn":true,"weave":false,"gapRow":"-2..2","defaultPalette":3})
+PASS 调磁铁离切面距离 gap 0.10→0.65 画布像素自动改变且膜心居中不跑位 ({"differs":true,"ndcX":0,"ndcY":0,"gap":0.65})
+PASS 手机版默认折叠为右侧「参数」窄条，画布铺满剩余宽度 ({"folded":true,"cRight":344,"dLeft":350,"out":0,"dW":40,"cw":344})
+PASS 手机版点开参数后展开抽屉且画布仍不侵入浮窗区 ({"dw":265,"cr":119,"dl":125})
+PASS 全流程 0 未捕获运行时异常 (none)
+
+SUMMARY: passed=17 failed=0

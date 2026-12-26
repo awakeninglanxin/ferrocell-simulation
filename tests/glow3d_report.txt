@@ -1,0 +1,15 @@
+PASS 桌面版初始化成功（无「初始化失败」弹层/异常框），全部控件归属 #cdDock 且画布不压浮窗 ({"ready":true,"total":110,"outside":0,"cRight":1134,"dLeft":1140,"errTxt":"","bodyFail":false,"glowInputs":[true,true,true,true,true,true]})
+PASS 默认「显示 3D 全空间光磁力线」为可选项关闭态 ({"showGlow":false,"grpVis":false})
+PASS 勾选一次开关即开启 3D 光磁力线并显著改变三维渲染像素 ({"toggle1":{"ok":true,"before":false,"after":true,"cfg":true},"diffOn":{"frac":0.06782552083333333,"rms":44.19308949861363},"goldAfter":{"gold":64240,"blue":0}})
+PASS WebGL 全部着色程序链接可运行（含光丝带 ShaderMaterial，A18①） ({"n":4,"allOk":true})
+PASS 一键预设进入纯 3D 立体光网（N 竖直向上、2D 切面隐藏、暖金发光像素充足） ({"showGlow":true,"showGlowFull":true,"showPlate":false,"filmVis":false,"tiltDeg":90,"axisW":[0,1,0],"gold":{"gold":6867,"blue":13},"canvasTop":0,"canvasBottom":900,"vh":900})
+PASS A14① 截图画布在视口内 ({"top":0,"bottom":900,"vh":900})
+PASS 经纬伞面已移除，仅闭合回流光线束开关即时生效 ({"weaveCheck":false,"fullOnlyOff":[{"isFull":true,"isWeave":false,"vis":false},{"isFull":false,"isWeave":true,"vis":false}],"restored":[{"isFull":true,"vis":true},{"isFull":false,"vis":false}],"cfgF":true})
+PASS 光网在三维空间随磁铁旋转/平移刚性联动（3D 体积场而非屏幕固定投影） ({"qDiff":-2.220446049250313e-16,"posDiff":0,"parentIsMagnet":true,"diffFrac":0.5535})
+PASS glowAz 滑条参数重建生效，切换「N金→S冰蓝」配色后冰蓝像素显著上升 ({"azStat":{"az":14,"canopy":84,"rings":29,"full":140},"goldBeforePal":{"gold":2519,"blue":33},"afterPal":{"gold":1232,"blue":1536}})
+PASS 连续 12 次重建光网无 GPU 几何/着色程序泄漏（A14⑤） ({"g0":6,"g1":6,"p0":5,"p1":5})
+PASS 环形磁铁同样生成完整三维光磁力线并正常发光 ({"stats":{"az":16,"canopy":96,"rings":19,"full":144},"gold":{"gold":1330,"blue":136}})
+PASS 手机版初始化成功且 3D 光磁力线预设可用（折叠面板规范保持） ({"ready":true,"outside":0,"errTxt":"","bodyFail":false,"folded":true,"showGlow":true,"mGold":{"gold":13576}})
+PASS 全程 0 console.error、0 未捕获异常（A18①） ({"consoleErrs":[],"pageErrs":[]})
+
+SUMMARY: passed=13 failed=0
