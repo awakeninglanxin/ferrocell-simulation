@@ -108,9 +108,12 @@
       case 'arrayN': case 'arrayOuter': case 'arrayInnerR': case 'arrayPoleR': case 'arrayView':
         tv.buildMagnet(); tv.buildFilms(); tv.buildLines(); tv.buildGlowField();
         break;
-      case 'half': case 'R':
+      case 'half': case 'R': case 'barFaceR':
         tv.buildMagnet(); tv.buildFilms(); tv.buildLines(); tv.buildGlowField();
         if (dock) dock._syncVisibility();
+        break;
+      case 'paperDark':
+        tv.syncFilmUniforms();
         break;
       case 'M': case 'soft': case 'density': case 'steps':
         tv.buildLines(); tv.buildGlowField(); tv.syncFilmUniforms();
@@ -194,8 +197,8 @@
   }
 
   // 磁铁姿态与物理参数在所有视图间共享；显色模型、灯环配色、LED 灯数、散射阈值等由左右各自独立调参
-  const SHARED_PHYS = ['type','half','R','M','soft','tiltDeg','spinDeg','gap','plateY','filmSize','discR',
-    'gain','opacity','showPlate','showLines','lineOpacity','density','steps','showLabels',
+  const SHARED_PHYS = ['type','half','barFaceR','R','M','soft','tiltDeg','spinDeg','gap','plateY','filmSize','discR',
+    'gain','opacity','paperDark','showPlate','showLines','lineOpacity','density','steps','showLabels',
     'arrayN','arrayOuter','arrayInnerR','arrayPoleR','arrayView',
     'showGlow','showGlowFull','showGlowWeave','glowAz','glowRim','glowWidth','glowGain','glowPalette'];
   function syncPoseAndPhysicsFrom(src, key) {
@@ -209,7 +212,7 @@
       s.magnetObj.position.copy(src.magnetObj.position);
       s.magnetObj.quaternion.copy(src.magnetObj.quaternion);
       s.magnetObj.updateMatrixWorld(true);
-      if (key === 'type' || key === 'half' || key === 'R' || key === 'arrayN' ||
+      if (key === 'type' || key === 'half' || key === 'barFaceR' || key === 'R' || key === 'arrayN' ||
           key === 'arrayOuter' || key === 'arrayInnerR' || key === 'arrayPoleR') {
         s.buildMagnet(); s.buildFilms(); s.buildLines(); s.buildGlowField();
       } else if (key === 'M' || key === 'soft' || key === 'density' || key === 'steps') {
@@ -340,6 +343,28 @@
     V.setView('north');
     if (dock) { dock._setViewHighlight('north'); dock._syncValues(); dock._syncVisibility(); }
     toast('已复位磁铁姿态并切回 N 极贴面视图');
+  }
+
+  // Gardi Fig.4 偶极俯视（N/S 左右）：有限端面面磁荷条形磁铁置于水平培养皿下方 + 黑底纯 Gardi 反射光丝
+  function presetDipoleFig4() {
+    clearFilmAnchor();
+    const c = V.cfg;
+    c.type = 'bar'; c.half = 1.27; c.barFaceR = 0.65; c.soft = 0.28; c.M = 2.2;
+    c.placeMode = 'dish'; c.plateY = 0.85; c.filmSize = 5.2; c.discR = 2.2;
+    c.tiltDeg = 0; c.spinDeg = 0;
+    c.colorMode = 0; c.paperDark = true; c.ledPalette = 1; c.ledN = 36;
+    c.ledRadius = 3.55; c.ledHeight = 0.55; c.scatter = 0.022; c.reflectMix = 3.4; c.gain = 1.0;
+    c.opacity = 0.96; c.showPlate = true; c.showLines = false; c.showGlow = false;
+    c.showLabels = false; c.bgDark = true;
+    spinAngle = 0; spinMode = false;
+    V.pose.pos.set(0, 0, 0); V.pose.quat.identity();
+    V.magnetObj.position.set(0, 0, 0);
+    applyMagnetOrientation();
+    V.buildAll();
+    V.setView('top');
+    if (dock) { dock._setViewHighlight('top'); dock._syncValues(); dock._syncVisibility(); }
+    toast('已复现 Gardi Fig.4 偶极俯视：N/S 左右有限端面磁荷，两极纯黑腔 + 彩色反射光弧');
+    return true;
   }
 
   function presetArray() {
@@ -528,6 +553,7 @@
       toggleSplit,
       resetMagnet,
       resetAll,
+      presetDipoleFig4,
       presetGlow3D,
       presetSameSource,
       presetArray,
@@ -541,7 +567,7 @@
     window.__app = {
       get V() { return V; },
       get dock() { return dock; },
-      getCfg, applyParam, setView, setSplitTarget, toggleSplit, presetGlow3D, presetSameSource, presetArray, resetMagnet, resetAll,
+      getCfg, applyParam, setView, setSplitTarget, toggleSplit, presetDipoleFig4, presetGlow3D, presetSameSource, presetArray, resetMagnet, resetAll,
       getSplitTarget: () => splitTarget,
       getSplitViews: () => splitViews,
       isSpinning: () => spinMode,

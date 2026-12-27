@@ -40,7 +40,7 @@ function mediumMaterial(planeMode) {
     uSpiralK: { value: 1.85 }, uFieldTwist: { value: 1.0 },
     uIsoDensity: { value: 6.0 }, uAbsorb: { value: 1.1 },
     uIsoAlpha: { value: 0.12 }, uT: { value: 0 },
-    uPoleN: { value: 0 }, uArrayView: { value: 0 },
+    uPoleN: { value: 0 }, uArrayView: { value: 0 }, uPaperDark: { value: 0 },
     uPolePosQ: { value: Array.from({length: 40}, () => new THREE.Vector4()) },
     uPoleR: { value: new Float32Array(40) }
   };
@@ -52,24 +52,15 @@ uniform mat4 uModel, uInvModel;
 uniform vec3 uNWorld, uCenterWorld;
 uniform float uHalf,uM,uR,uSoft,uGain,uOpacity,uLedN,uLedRadius,uLedHeight,uLedPalette,uScatter;
 uniform float uLayerMode,uReflectMix,uSpiralMix,uSpiralK,uFieldTwist,uIsoDensity,uAbsorb,uIsoAlpha,uT,uType,uColorMode,uPlaceMode,uFilmSize,uDiscR;
-uniform float uPoleN,uArrayView;
+uniform float uPoleN,uArrayView,uPaperDark;
 uniform vec4 uPolePosQ[40];
 uniform float uPoleR[40];
 
-// ===== 与 src/physics.js 逐行对应的同一物理公式（条形轴向局部 +x，环形轴向局部 +y、半厚 0.25） =====
-// uType: 0=条形, 1=环形, 2=多极阵列（走 uPolePosQ 极核数组）
+// ===== 与 src/physics.js 逐行对应的同一物理公式（条形/阵列走 uPolePosQ 面磁荷/极核数组，环形轴向 +y） =====
+// uType: 0=条形(端面 1+6+12 轴对称有限面磁荷), 1=环形, 2=多极阵列
 float phiLocal(vec3 p){
   float s2=uSoft*uSoft;
-  if(uType>1.5){
-    float phi=0.0;
-    for(int i=0;i<40;i++){
-      if(float(i)>=uPoleN) break;
-      vec3 d=p-uPolePosQ[i].xyz; float sr=uPoleR[i]*uPoleR[i];
-      phi += uPolePosQ[i].w/sqrt(dot(d,d)+sr);
-    }
-    return phi;
-  }
-  if(uType>0.5){
+  if(uType>0.5 && uType<1.5){
     float q=uM*(uR/1.3)*0.22;
     float phi=0.0;
     for(int i=0;i<24;i++){
@@ -80,23 +71,17 @@ float phiLocal(vec3 p){
     }
     return phi;
   }
-  float q=uM;
-  float dxN=p.x-uHalf*0.98, dxS=p.x+uHalf*0.98;
-  return q/sqrt(dxN*dxN+p.y*p.y+p.z*p.z+s2) - q/sqrt(dxS*dxS+p.y*p.y+p.z*p.z+s2);
+  float phi=0.0;
+  for(int i=0;i<40;i++){
+    if(float(i)>=uPoleN) break;
+    vec3 d=p-uPolePosQ[i].xyz; float sr=uPoleR[i]*uPoleR[i];
+    phi += uPolePosQ[i].w/sqrt(dot(d,d)+sr);
+  }
+  return phi;
 }
 vec3 bLocal(vec3 p){
   float s2=uSoft*uSoft;
-  if(uType>1.5){
-    vec3 B=vec3(0.0);
-    for(int i=0;i<40;i++){
-      if(float(i)>=uPoleN) break;
-      vec3 d=p-uPolePosQ[i].xyz; float sr=uPoleR[i]*uPoleR[i];
-      float L2=dot(d,d)+sr;
-      B += (uPolePosQ[i].w/(L2*sqrt(L2)))*d;
-    }
-    return B;
-  }
-  if(uType>0.5){
+  if(uType>0.5 && uType<1.5){
     float q=uM*(uR/1.3)*0.22;
     vec3 B=vec3(0.0);
     for(int i=0;i<24;i++){
@@ -109,12 +94,13 @@ vec3 bLocal(vec3 p){
     }
     return B;
   }
-  float q=uM;
   vec3 B=vec3(0.0);
-  float dx=p.x-uHalf*0.98; float L2=dx*dx+p.y*p.y+p.z*p.z+s2;
-  B += q*vec3(dx,p.y,p.z)/(L2*sqrt(L2));
-  float dx2=p.x+uHalf*0.98; float L22=dx2*dx2+p.y*p.y+p.z*p.z+s2;
-  B += -q*vec3(dx2,p.y,p.z)/(L22*sqrt(L22));
+  for(int i=0;i<40;i++){
+    if(float(i)>=uPoleN) break;
+    vec3 d=p-uPolePosQ[i].xyz; float sr=uPoleR[i]*uPoleR[i];
+    float L2=dot(d,d)+sr;
+    B += (uPolePosQ[i].w/(L2*sqrt(L2)))*d;
+  }
   return B;
 }
 
@@ -204,6 +190,14 @@ void main(){
     float zoneFade = 1.0 - smoothstep(0.58, 0.98, tRim);
     vec3 E = gardiFilaments(vWorldPos, bHatW, Nw, T1, T2) * (uReflectMix * uGain) * zoneFade;
     vec3 lit = vec3(1.0) - exp(-E * (uArrayView > 0.5 ? 2.4 : 1.25));
+
+    // Gardi 论文 Fig.4 右图黑底模式：纯反射光丝加色叠加在黑底上，两极无光区即纯黑暗腔
+    if(uPaperDark > 0.5){
+      col = clamp(lit * vec3(1.22, 1.06, 0.82), 0.0, 1.0);
+      alpha = clamp(uOpacity, 0.05, 1.0) * mask;
+      gl_FragColor = vec4(col, alpha);
+      return;
+    }
 
     // 多磁极阵列论文图：黑底 + 彩色加色光丝 + 磁极黑圆孔与白亮环
     if(uArrayView > 0.5){

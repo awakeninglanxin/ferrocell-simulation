@@ -1,7 +1,7 @@
 // scene.js —— 3D 场景、磁铁、显影膜（共享同一 ShaderMaterial，按位置摆放）与磁力线（不重建变换）
 function defaultCfg(over) {
   const c = {
-    type: 'bar', half: 1.4, M: 2.2, R: 1.3, soft: 0.28,
+    type: 'bar', half: 1.4, barFaceR: 0.35, M: 2.2, R: 1.3, soft: 0.28, paperDark: false,
     placeMode: 'north', gap: 0.16, plateY: -0.95, filmSize: 5.2, discR: 2.2,
     colorMode: 0, gain: 1.0, opacity: 0.96, isoAlpha: 0.10, isoDensity: 6.0,
     ledN: 36, ledRadius: 3.55, ledHeight: 0.55, ledPalette: 3, scatter: 0.018,
@@ -90,14 +90,15 @@ function makeView(container, initCfg, opts) {
       g.userData.nTipLocal = new THREE.Vector3(nP.x, nP.y, nP.z);
       g.userData.sTipLocal = new THREE.Vector3(sP.x, sP.y, sP.z);
     } else if (this.cfg.type === 'bar') {
+      const fw = (this.cfg.barFaceR !== undefined ? this.cfg.barFaceR : 0.35) * 2;
       const body = new THREE.Mesh(
-        new THREE.BoxGeometry(half * 2, 0.7, 0.7),
+        new THREE.BoxGeometry(half * 2, fw, fw),
         new THREE.MeshStandardMaterial({ color: 0xd96830, metalness: 0.2, roughness: 0.45, emissive: 0x4a1804, emissiveIntensity: 0.5 })
       );
       g.add(body); bodyMeshes.push(body);
-      const nCap = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.71, 0.71), new THREE.MeshBasicMaterial({ color: 0xd92626 }));
+      const nCap = new THREE.Mesh(new THREE.BoxGeometry(0.07, fw + 0.01, fw + 0.01), new THREE.MeshBasicMaterial({ color: 0xd92626 }));
       nCap.position.x = half; g.add(nCap); bodyMeshes.push(nCap);
-      const sCap = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.71, 0.71), new THREE.MeshBasicMaterial({ color: 0x2455d6 }));
+      const sCap = new THREE.Mesh(new THREE.BoxGeometry(0.07, fw + 0.01, fw + 0.01), new THREE.MeshBasicMaterial({ color: 0x2455d6 }));
       sCap.position.x = -half; g.add(sCap); bodyMeshes.push(sCap);
       g.userData.axisLocal = new THREE.Vector3(1, 0, 0);
       g.userData.nTipLocal = new THREE.Vector3(half + 0.05, 0, 0);
@@ -141,7 +142,7 @@ function makeView(container, initCfg, opts) {
     this.magnetObj.add(grp);
     this.labels = grp;
     if (this.cfg.type === 'bar') {
-      const hx = this.cfg.half * 0.8, ry = 0.62, rz = 0.28;
+      const hx = this.cfg.half * 0.8, fw = this.cfg.barFaceR !== undefined ? this.cfg.barFaceR : 0.35, ry = fw + 0.27, rz = fw * 0.8;
       n.position.set(hx, ry, rz); s.position.set(-hx, ry, rz);
     } else {
       const R = this.cfg.R;
@@ -273,8 +274,9 @@ function makeView(container, initCfg, opts) {
       u.uNWorld.value.copy(n);
     }
     u.uType.value = c.type === 'bar' ? 0 : (c.type === 'ring' ? 1 : 2);
-    if (c.type === 'array') {
-      const poles = Physics.arrayPoles(c);
+    if (c.type === 'array' || c.type === 'bar') {
+      // 条形磁铁与多极阵列同走 uPolePosQ 软化磁荷数组：条形为 4×4×2 有限端面面磁荷
+      const poles = c.type === 'bar' ? Physics.barFacePoles(c) : Physics.arrayPoles(c);
       u.uPoleN.value = Math.min(Physics.ARRAY_MAX, poles.length);
       for (let i = 0; i < u.uPoleN.value; i++) {
         const p = poles[i];
@@ -285,6 +287,7 @@ function makeView(container, initCfg, opts) {
     } else {
       u.uPoleN.value = 0; u.uArrayView.value = 0;
     }
+    u.uPaperDark.value = c.paperDark ? 1 : 0;
     u.uHalf.value = c.half;
     u.uM.value = c.M; u.uR.value = c.R; u.uSoft.value = c.soft;
     u.uColorMode.value = c.colorMode;
@@ -377,8 +380,10 @@ function makeView(container, initCfg, opts) {
         this.camera.position.copy(pos).add(new THREE.Vector3(0, 0.55, 6.6));
         this.controls.target.copy(pos);
       } else if (name === 'top') {
-        this.camera.position.set(pos.x, pos.y + 6.2, pos.z + 0.02);
-        this.controls.target.copy(pos);
+        const C = (c.placeMode === 'dish' && this.activeFilm)
+          ? this.activeFilm.getWorldPosition(new THREE.Vector3()) : pos;
+        this.camera.position.set(C.x, C.y + 6.2, C.z + 0.02);
+        this.controls.target.copy(C);
       } else {
         // 培养皿液层斜视：以当前液层中心为靶点，磁铁在其上方画面内；调 plateY 时相机随液层刚性平移，磁铁 visibly 逼近/远离
         if (c.placeMode === 'dish' && this.activeFilm) {

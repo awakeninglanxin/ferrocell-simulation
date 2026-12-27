@@ -102,6 +102,7 @@ function createDock(appApi) {
     { v: 'array', label: '多极阵列(论文图)' }
   ], it => it.v === appApi.getCfg().type, v => appApi.applyParam('type', v), false);
   const halfRow = addRange(body, 'half', '磁体半长 half', 0.8, 2.4, 0.05);
+  const barFaceRow = addRange(body, 'barFaceR', '端面磁荷半径（决定两极黑腔大小）', 0.25, 1.25, 0.05);
   const rRow = addRange(body, 'R', '环半径 R', 0.8, 2.2, 0.05);
   // M 仅缩放 |B| 幅值，Gardi 光丝用归一化 B̂ 故 mode 0 下无效 → 随模式显隐
   const mRow = addRange(body, 'M', '磁化强度 M（仅场强/等势线档）', 0.6, 5.0, 0.1);
@@ -155,6 +156,7 @@ function createDock(appApi) {
       modeExtraRows.push(addRange(modeHost, 'ledHeight', '灯环距液面高度（贴缘→高悬）', 0.15, 5.0, 0.05));
       modeExtraRows.push(addRange(modeHost, 'scatter', '针丝散射宽度 T（光丝锐度）', 0.004, 0.08, 0.002));
       modeExtraRows.push(addRange(modeHost, 'reflectMix', 'Gardi 反射光丝强度', 0.2, 6.0, 0.05));
+      modeExtraRows.push(addCheck(modeHost, 'paperDark', '黑底显影（两极纯黑腔）'));
       mkEl('div', 'legend-note', modeHost, 'Gardi 原论文式(2)(3)：针丝长轴沿同一 B=−∇Φ，点亮条件 |B̂·N̂|<T，N̂=normalize((o−p)−(p−L))，逐灯平均（average colors）；与 3D 磁力线严格同源（同一 B(r)）；文献称亮线与磁场约 90° 偏移，受灯位/眼位影响非逐点严格（Ferrocell 官方 / Condens. Matter 2022, 7(1), 28）。');
     } else if (cm === 1) {
       mkEl('div', 'cd-sec', modeHost, '磁标势 Φ_m 等势线（与磁力线正交 90°）');
@@ -190,6 +192,9 @@ function createDock(appApi) {
   const bArray = mkEl('button', 'cd-wide-btn', body, '🌀 一键复现论文多极阵列 Ferrocell 仿真');
   bArray.type = 'button'; bArray.style.width = '100%'; bArray.style.margin = '0 0 8px'; bArray.style.padding = '7px 8px';
   bArray.onclick = () => appApi.presetArray();
+  const bDipole = mkEl('button', 'cd-wide-btn', body, '⬛ 一键复现 N/S 左右偶极俯视（两极纯黑腔）');
+  bDipole.type = 'button'; bDipole.style.width = '100%'; bDipole.style.margin = '0 0 8px'; bDipole.style.padding = '7px 8px';
+  bDipole.onclick = () => appApi.presetDipoleFig4();
   const glowAzRow = addRange(body, 'glowAz', '方位经线根数（3D 环绕密度）', 8, 48, 1);
   const glowRimRow = addRange(body, 'glowRim', '穹顶光网外缘半径', 1.8, 5.0, 0.1);
   const glowWidthRow = addRange(body, 'glowWidth', '光丝辉光宽度 px', 2, 20, 0.5);
@@ -272,6 +277,7 @@ function createDock(appApi) {
   function syncVisibility() {
     const tp = appApi.getCfg().type;
     halfRow.style.display = tp === 'bar' ? '' : 'none';
+    barFaceRow.style.display = tp === 'bar' ? '' : 'none';
     rRow.style.display = tp === 'ring' ? '' : 'none';
     const isArr = tp === 'array';
     arrayRow.style.display = isArr ? '' : 'none';

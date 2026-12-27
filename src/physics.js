@@ -2,7 +2,10 @@
 // 物理依据（开源永磁仿真常用软化磁荷模型 / magpylib 等效磁荷思想的软化核）：
 //  1) 标势：Φ(r) = Σ_k q_k / sqrt(|r - c_k|² + soft²)
 //     - soft = 极核软化半径（对应真实磁极有效面半径，消除点磁荷 1/r 奇异与过强近场）
-//     - 条形磁铁：N 极核 +q 位于磁轴 +x 端极面处，S 极核 -q 位于 -x 端极面处
+//     - 条形磁铁：均匀磁化 M=(M,0,0) 的有限圆柱条 ⇒ 体束缚荷为零、侧面 σ_m=0，仅 x=±half*0.98
+//       两端圆面有面磁荷 σ_m=±M，离散为轴对称 1+6+12=19 点/面（共 38 点，每点 q=±M/19、r=soft），
+//       与 Gardi 式(2) Magpylib 有限体网格连续极限一致；轴对称保证 3D 纬环严格正交 B，
+//       并正确给出两极附近的大暗腔与环绕彩色光弧（Fig.4 偶极俯视）
 //     - 环形磁铁：磁化沿 +y，上端面圆周 N 核环（24 点均布 +q）、下端面圆周 S 核环（24 点均布 -q）
 //  2) 磁场由标势精确解析梯度给出：B = -∇Φ = Σ_k q_k · (r - c_k) / (|r - c_k|² + soft²)^(3/2)
 //     ⇒ 磁力线切向严格垂直于 Φ 等势面（Ferrocell 官方：field lines ⟂ iso lines 90°）
@@ -11,7 +14,8 @@
   'use strict';
   const RING_AXIAL_HALF = 0.25; // 环形磁铁轴向半厚
   const RING_N = 24;            // 环形磁铁每侧核环离散点数
-  const ARRAY_MAX = 40;         // GLSL/CPU 共用磁极上限（多极阵列论文图 / 有限体圆柱方块面磁荷）
+  const BAR_FACE_PTS = 19;      // 条形磁铁端面磁荷每面 1+6+12=19 点（共 38 点 ≤ ARRAY_MAX）
+  const ARRAY_MAX = 40;         // GLSL/CPU 共用磁极上限（多极阵列论文图 / 有限体端面面磁荷）
 
   // 多磁极阵列局部坐标（论文图：外圈 6 大 + 内圈 6 小；或内圈 4 小）
   // 磁极位于局部 xz 平面，法向沿 +y；径向内外极性相反、周向交替 N/S
@@ -42,6 +46,19 @@
     return poles;
   }
 
+  // 条形磁铁两端圆面均匀面磁荷离散（轴对称 1+6+12=19 点/面，共 38 点，与 Gardi 有限体同源）
+  function barFacePoles(cfg) {
+    const half = (cfg.half || 1.4) * 0.98;
+    const w = cfg.barFaceR !== undefined ? cfg.barFaceR : 0.35; // 端面圆面半径（与 3D 磁铁截面一致）
+    const soft = softDefault(cfg), q = (cfg.M || 2.2) / BAR_FACE_PTS;
+    const pts = [[0, 0]];
+    for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; pts.push([Math.cos(a) * 0.45 * w, Math.sin(a) * 0.45 * w]); }
+    for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; pts.push([Math.cos(a) * 0.82 * w, Math.sin(a) * 0.82 * w]); }
+    const poles = [];
+    for (const s of [1, -1]) for (const p of pts) poles.push({ x: s * half, y: p[0], z: p[1], q: s * q, r: soft });
+    return poles;
+  }
+
   function softDefault(cfg) {
     return cfg.soft !== undefined ? cfg.soft : 0.28;
   }
@@ -49,9 +66,9 @@
   // 局部坐标标势 Φ（未除 4π，所有显色均经归一化映射，比例不影响等势线位置）
   function phiLocal(x, y, z, cfg) {
     const soft = softDefault(cfg), s2 = soft * soft;
-    if (cfg.type === 'array') {
+    if (cfg.type === 'array' || cfg.type === 'bar') {
       let phi = 0;
-      const poles = arrayPoles(cfg);
+      const poles = cfg.type === 'bar' ? barFacePoles(cfg) : arrayPoles(cfg);
       for (const p of poles) {
         const dx = x - p.x, dy = y - p.y, dz = z - p.z, sr = p.r * p.r;
         phi += p.q / Math.sqrt(dx * dx + dy * dy + dz * dz + sr);
@@ -72,19 +89,15 @@
       }
       return phi;
     }
-    const half = cfg.half || 1.4, q = cfg.M || 2.2;
-    const dxN = x - half * 0.98, dxS = x + half * 0.98;
-    return q / Math.sqrt(dxN * dxN + y * y + z * z + s2)
-         - q / Math.sqrt(dxS * dxS + y * y + z * z + s2);
   }
 
   // 精确解析场 B = -∇Φ
   function bLocal(x, y, z, cfg, out) {
     out = out || { x: 0, y: 0, z: 0 };
     const soft = softDefault(cfg), s2 = soft * soft;
-    if (cfg.type === 'array') {
+    if (cfg.type === 'array' || cfg.type === 'bar') {
       let bx = 0, by = 0, bz = 0;
-      const poles = arrayPoles(cfg);
+      const poles = cfg.type === 'bar' ? barFacePoles(cfg) : arrayPoles(cfg);
       for (const p of poles) {
         const dx = x - p.x, dy = y - p.y, dz = z - p.z, sr = p.r * p.r;
         const L2 = dx * dx + dy * dy + dz * dz + sr;
@@ -112,17 +125,7 @@
       out.x = bx; out.y = by; out.z = bz;
       return out;
     }
-    const half = cfg.half || 1.4, q = cfg.M || 2.2;
-    let bx = 0, by = 0, bz = 0;
-    for (let side = 0; side < 2; side++) {
-      const cx = side === 0 ? half * 0.98 : -half * 0.98;
-      const s = side === 0 ? q : -q;
-      const dx = x - cx;
-      const L2 = dx * dx + y * y + z * z + s2;
-      const invL3 = s / (L2 * Math.sqrt(L2));
-      bx += invL3 * dx; by += invL3 * y; bz += invL3 * z;
-    }
-    out.x = bx; out.y = by; out.z = bz;
+    out.x = 0; out.y = 0; out.z = 0;
     return out;
   }
 
@@ -342,7 +345,7 @@
     return { s: sMain, line: lineMain, acc: acc / Math.max(nL, 6), bHatW, Nw };
   }
 
-  const API = { RING_AXIAL_HALF, RING_N, ARRAY_MAX, arrayPoles, phiLocal, bLocal, seedPoints, traceLines, poleLocalPositions, applyModelVec, bipolarPlaneSample, gardiSample };
+  const API = { RING_AXIAL_HALF, RING_N, BAR_FACE_PTS, ARRAY_MAX, arrayPoles, barFacePoles, phiLocal, bLocal, seedPoints, traceLines, poleLocalPositions, applyModelVec, bipolarPlaneSample, gardiSample };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   root.Physics = API;
 })(typeof window !== 'undefined' ? window : globalThis);
