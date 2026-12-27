@@ -40,7 +40,7 @@ function mediumMaterial(planeMode) {
     uSpiralK: { value: 1.85 }, uFieldTwist: { value: 1.0 },
     uIsoDensity: { value: 6.0 }, uAbsorb: { value: 1.1 },
     uIsoAlpha: { value: 0.12 }, uT: { value: 0 },
-    uPoleN: { value: 0 }, uArrayView: { value: 0 }, uFig4Paper: { value: 0 },
+    uPoleN: { value: 0 }, uArrayView: { value: 0 },
     uPolePosQ: { value: Array.from({length: 40}, () => new THREE.Vector4()) },
     uPoleR: { value: new Float32Array(40) }
   };
@@ -52,12 +52,12 @@ uniform mat4 uModel, uInvModel;
 uniform vec3 uNWorld, uCenterWorld;
 uniform float uHalf,uM,uR,uSoft,uGain,uOpacity,uLedN,uLedRadius,uLedHeight,uLedPalette,uScatter;
 uniform float uLayerMode,uReflectMix,uSpiralMix,uSpiralK,uFieldTwist,uIsoDensity,uAbsorb,uIsoAlpha,uT,uType,uColorMode,uPlaceMode,uFilmSize,uDiscR;
-uniform float uPoleN,uArrayView,uFig4Paper;
+uniform float uPoleN,uArrayView;
 uniform vec4 uPolePosQ[40];
 uniform float uPoleR[40];
 
-// ===== 与 src/physics.js 逐行对应的同一物理公式（条形/圆柱方块轴向局部 +x，环形轴向局部 +y、半厚 0.25） =====
-// uType: 0=条形, 1=环形, 2=多极阵列, 3=有限体圆柱/方块（2/3 均走 uPolePosQ 面磁荷/极核数组）
+// ===== 与 src/physics.js 逐行对应的同一物理公式（条形轴向局部 +x，环形轴向局部 +y、半厚 0.25） =====
+// uType: 0=条形, 1=环形, 2=多极阵列（走 uPolePosQ 极核数组）
 float phiLocal(vec3 p){
   float s2=uSoft*uSoft;
   if(uType>1.5){
@@ -203,15 +203,7 @@ void main(){
     float tRim = (rho - discEff) / max(dishR - discEff, 0.05); // 0=外盘暗环中心，1=皿壁
     float zoneFade = 1.0 - smoothstep(0.58, 0.98, tRim);
     vec3 E = gardiFilaments(vWorldPos, bHatW, Nw, T1, T2) * (uReflectMix * uGain) * zoneFade;
-    vec3 lit = vec3(1.0) - exp(-E * ((uArrayView > 0.5 || uFig4Paper > 0.5) ? 2.4 : 1.25));
-
-    // Gardi Fig.4 右图论文黑底：纯反射光丝加色叠加在黑底上，两极无光区即黑孔
-    if(uFig4Paper > 0.5){
-      col = clamp(lit * vec3(1.30, 1.02, 0.56), 0.0, 1.0);
-      alpha = clamp(uOpacity, 0.05, 1.0) * mask;
-      gl_FragColor = vec4(col, alpha);
-      return;
-    }
+    vec3 lit = vec3(1.0) - exp(-E * (uArrayView > 0.5 ? 2.4 : 1.25));
 
     // 多磁极阵列论文图：黑底 + 彩色加色光丝 + 磁极黑圆孔与白亮环
     if(uArrayView > 0.5){

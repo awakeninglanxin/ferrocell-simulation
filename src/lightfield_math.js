@@ -37,7 +37,7 @@
   function traceMeridian(cfg, thetaDeg, mode, opts) {
     opts = opts || {};
     const half = cfg.half || 1.4, R = cfg.R || 1.3, isBar = cfg.type !== 'ring';
-    const aN = cfg.type === 'cyl' ? (cfg.cylHalf || 1.27) : (isBar ? half * 0.98 : RING_AXIAL_HALF);
+    const aN = isBar ? half * 0.98 : RING_AXIAL_HALF;
     const r0 = opts.r0 !== undefined ? opts.r0 : 0.34, th = thetaDeg * Math.PI / 180;
     const ds = opts.ds || 0.03, maxSteps = opts.maxSteps || 3000, maxR = opts.maxR || 10.5;
     const rRim = opts.rRim || 3.2, aCeil = opts.aCeil !== undefined ? opts.aCeil : aN + 3.0;
@@ -211,7 +211,7 @@
     const nAz = Math.max(8, Math.min(48, Math.round(cfg.glowAz || 28)));
     const rRim = cfg.glowRim || 3.2;
     const isBar = cfg.type !== 'ring';
-    const aN = cfg.type === 'cyl' ? (cfg.cylHalf || 1.27) : (isBar ? (cfg.half || 1.4) * 0.98 : RING_AXIAL_HALF), R = cfg.R || 1.3;
+    const aN = isBar ? (cfg.half || 1.4) * 0.98 : RING_AXIAL_HALF, R = cfg.R || 1.3;
 
     // 1) 经纬编织穹顶经线：从 N 极上方穹顶射出的真实三维磁力线簇（含外伞盖与内侧帘幕）
     // bar 壳层解算器：二分反解极角 θ* 使拱线下降支在水平面 aCut 的交点半径精确等于 targetR

@@ -21,7 +21,8 @@ function createDock(appApi) {
   const state = {
     width: window.innerWidth <= 760 ? Math.min(270, Math.round(window.innerWidth * 0.68)) : 300,
     folded: window.innerWidth <= 760,
-    viewName: 'north'
+    viewName: 'north',
+    splitTarget: 'main'
   };
 
   body.innerHTML = '';
@@ -97,18 +98,10 @@ function createDock(appApi) {
   secTitle('磁铁模型');
   const typeRow = addBtns(body, '', [
     { v: 'bar', label: '条形磁铁' }, { v: 'ring', label: '环形磁铁' },
-    { v: 'cyl', label: '圆柱/方块(Fig.4)' }, { v: 'array', label: '多极阵列(论文图)' }
+    { v: 'array', label: '多极阵列(论文图)' }
   ], it => it.v === appApi.getCfg().type, v => appApi.applyParam('type', v), false);
   const halfRow = addRange(body, 'half', '磁体半长 half', 0.8, 2.4, 0.05);
   const rRow = addRange(body, 'R', '环半径 R', 0.8, 2.2, 0.05);
-  const cylShapeRow = addBtns(body, '磁体截面（Gardi Fig.4 / Fig.2）', [
-    { v: 'cube', label: '方块 2"×2"×1"' }, { v: 'cylinder', label: '圆柱 d=20mm h=25mm' }
-  ], it => it.v === appApi.getCfg().cylShape, v => appApi.applyParam('cylShape', v), false);
-  const cylHalfRow = addRange(body, 'cylHalf', '磁轴半长（极面距离一半）', 0.6, 2.0, 0.02);
-  const cylRRow = addRange(body, 'cylR', '极面半径 / 半宽', 0.4, 1.8, 0.02);
-  const cylHRow = addRange(body, 'cylH', '方块极面半高（h/2）', 0.2, 1.2, 0.02);
-  const hideBodyRow = addCheck(body, 'showMagnetBody', '显示磁铁本体（隐藏可裸看液层）');
-  const fig4PaperRow = addCheck(body, 'fig4Paper', 'Gardi Fig.4 论文黑底显影');
   addRange(body, 'M', '磁化强度 M', 0.6, 5.0, 0.1);
   addRange(body, 'soft', '极核软化半径（调极斑大小）', 0.12, 0.7, 0.01);
   const arrayRow = addBtns(body, '阵列构型（论文图）', [
@@ -193,9 +186,6 @@ function createDock(appApi) {
   const bArray = mkEl('button', 'cd-wide-btn', body, '🌀 一键复现论文多极阵列 Ferrocell 仿真');
   bArray.type = 'button'; bArray.style.width = '100%'; bArray.style.margin = '0 0 8px'; bArray.style.padding = '7px 8px';
   bArray.onclick = () => appApi.presetArray();
-  const bFig4 = mkEl('button', 'cd-wide-btn', body, '📷 一键复现 Gardi Fig.4（圆柱/方块磁铁）');
-  bFig4.type = 'button'; bFig4.style.width = '100%'; bFig4.style.margin = '0 0 8px'; bFig4.style.padding = '7px 8px';
-  bFig4.onclick = () => appApi.presetFig4();
   addRange(body, 'glowAz', '方位经线根数（3D 环绕密度）', 8, 48, 1);
   addRange(body, 'glowRim', '穹顶光网外缘半径', 1.8, 5.0, 0.1);
   addRange(body, 'glowWidth', '光丝辉光宽度 px', 2, 20, 0.5);
@@ -214,6 +204,15 @@ function createDock(appApi) {
 
   // ---------- 6. 交互与分屏（全部在 dock 内） ----------
   secTitle('播放 / 交互控制');
+  const targetRow = addBtns(body, '分屏控制目标（左右独立调参）', [
+    { v: 'main', label: '主视图' }, { v: 'L', label: '左半' }, { v: 'R', label: '右半' }
+  ], it => it.v === state.splitTarget, v => appApi.setSplitTarget(v), false);
+  targetRow.style.display = 'none';
+  dock._setSplitTarget = (t) => {
+    state.splitTarget = t;
+    targetRow.style.display = appApi.isSplitOpen() ? '' : 'none';
+    targetRow._sync();
+  };
   const ctrlBtns = mkEl('div', 'p-btns', body);
   const bSpin = mkEl('button', '', ctrlBtns, '▶ 旋转磁铁'); bSpin.type = 'button';
   const bDrag = mkEl('button', '', ctrlBtns, '✋ 拖动磁铁'); bDrag.type = 'button';
@@ -270,12 +269,6 @@ function createDock(appApi) {
     const tp = appApi.getCfg().type;
     halfRow.style.display = tp === 'bar' ? '' : 'none';
     rRow.style.display = tp === 'ring' ? '' : 'none';
-    cylShapeRow.style.display = tp === 'cyl' ? '' : 'none';
-    cylHalfRow.style.display = tp === 'cyl' ? '' : 'none';
-    cylRRow.style.display = tp === 'cyl' ? '' : 'none';
-    cylHRow.style.display = (tp === 'cyl' && appApi.getCfg().cylShape === 'cube') ? '' : 'none';
-    hideBodyRow.style.display = tp === 'cyl' ? '' : 'none';
-    fig4PaperRow.style.display = tp === 'cyl' ? '' : 'none';
     const isArr = tp === 'array';
     arrayRow.style.display = isArr ? '' : 'none';
     arrayViewRow.style.display = isArr ? '' : 'none';

@@ -42,30 +42,6 @@
     return poles;
   }
 
-  // 有限体圆柱/方块磁铁（Gardi 2021 Fig.4：l=2" w=2" h=1" 方块，dipole view；或圆柱 d=20mm h=25mm）
-  // 等效面磁荷离散：均匀磁化 M=(M,0,0) ⇒ 体束缚电荷 ρ_m=−∇·M=0，仅两端面 x=±cylHalf 有 σ_m=±M。
-  // 每端面按等面积网格离散为 N 个软化磁荷 q_k=±M/N（软化半径≈网格半距，消除 1/r 奇异），
-  // 外部场与 Gardi 原式(2) 的 Magpylib 体偶极网格 Σ_i r_i⁻³[μ̂−3(μ̂·r̂_i)r̂_i] 在连续极限严格等价。
-  //   - 圆柱：端面圆盘 1 + 6 + 12 = 19 点（共 38 点）
-  //   - 方块：端面矩形 4×4 = 16 点（共 32 点），yz 半宽 cylR、半高 cylH
-  function cylPoles(cfg) {
-    const half = cfg.cylHalf || 1.27, R = cfg.cylR || 1.0, hy = cfg.cylH || R * 0.5;
-    const q = cfg.M || 2.2, shape = cfg.cylShape || 'cube';
-    const soft = cfg.soft !== undefined ? cfg.soft : 0.20;
-    const pts = [];
-    if (shape === 'cylinder') {
-      pts.push([0, 0]);
-      for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; pts.push([Math.cos(a) * 0.45 * R, Math.sin(a) * 0.45 * R]); }
-      for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; pts.push([Math.cos(a) * 0.82 * R, Math.sin(a) * 0.82 * R]); }
-    } else {
-      for (let iy = 0; iy < 4; iy++) for (let iz = 0; iz < 4; iz++)
-        pts.push([((iy + 0.5) / 4 * 2 - 1) * hy, ((iz + 0.5) / 4 * 2 - 1) * R]);
-    }
-    const qq = q / pts.length, poles = [];
-    for (const s of [1, -1]) for (const pt of pts) poles.push({ x: s * half, y: pt[0], z: pt[1], q: s * qq, r: soft });
-    return poles;
-  }
-
   function softDefault(cfg) {
     return cfg.soft !== undefined ? cfg.soft : 0.28;
   }
@@ -73,9 +49,9 @@
   // 局部坐标标势 Φ（未除 4π，所有显色均经归一化映射，比例不影响等势线位置）
   function phiLocal(x, y, z, cfg) {
     const soft = softDefault(cfg), s2 = soft * soft;
-    if (cfg.type === 'array' || cfg.type === 'cyl') {
+    if (cfg.type === 'array') {
       let phi = 0;
-      const poles = cfg.type === 'cyl' ? cylPoles(cfg) : arrayPoles(cfg);
+      const poles = arrayPoles(cfg);
       for (const p of poles) {
         const dx = x - p.x, dy = y - p.y, dz = z - p.z, sr = p.r * p.r;
         phi += p.q / Math.sqrt(dx * dx + dy * dy + dz * dz + sr);
@@ -106,9 +82,9 @@
   function bLocal(x, y, z, cfg, out) {
     out = out || { x: 0, y: 0, z: 0 };
     const soft = softDefault(cfg), s2 = soft * soft;
-    if (cfg.type === 'array' || cfg.type === 'cyl') {
+    if (cfg.type === 'array') {
       let bx = 0, by = 0, bz = 0;
-      const poles = cfg.type === 'cyl' ? cylPoles(cfg) : arrayPoles(cfg);
+      const poles = arrayPoles(cfg);
       for (const p of poles) {
         const dx = x - p.x, dy = y - p.y, dz = z - p.z, sr = p.r * p.r;
         const L2 = dx * dx + dy * dy + dz * dz + sr;
@@ -165,16 +141,16 @@
           seeds.push({ x: p.x + Math.cos(az) * r0, y: p.y + r0 * 0.55, z: p.z + Math.sin(az) * r0 });
         }
       }
-    } else if (cfg.type === 'bar' || cfg.type === 'cyl') {
+    } else if (cfg.type === 'bar') {
       // 大极角发射（70°~132°）：从 N 极侧缘向外/略向 S 发射，形成紧凑闭合的扇状拱线
       // （小极角 0°~30° 沿轴正前方射出的线在物理上拱高 >10 倍磁体半长，不在近景视野内）
-      const xN = cfg.type === 'cyl' ? (cfg.cylHalf || 1.27) : (cfg.half || 1.4) * 0.98;
-      const edge = cfg.type === 'cyl' ? (cfg.cylR || 1.0) * 0.88 : 0.34;
+      const xN = (cfg.half || 1.4) * 0.98;
+      const edge = 0.34;
       for (let i = 0; i < n; i++) {
         const u = (i + 0.5) / n;
         const polar = 1.22 + u * 1.08;
         const az = i * 2.39996323;
-        const r0 = cfg.type === 'cyl' ? (0.25 + 0.55 * u) * edge : 0.34;
+        const r0 = 0.34;
         const dirX = Math.cos(polar), dirY = Math.sin(polar) * Math.cos(az), dirZ = Math.sin(polar) * Math.sin(az);
         seeds.push({
           x: xN + dirX * r0,
@@ -225,13 +201,9 @@
             if (p.q < 0 && Math.hypot(x - p.x, y - p.y, z - p.z) < p.r * 0.7) { caught = true; break; }
           }
           if (caught && k > 6) break;
-        } else if (cfg.type === 'bar' || cfg.type === 'cyl') {
-          const half = cfg.type === 'cyl' ? (cfg.cylHalf || 1.27) : (cfg.half || 1.4);
-          const rad = cfg.type === 'cyl' ? (cfg.cylR || 1.0) : 0.31;
-          const hy = cfg.type === 'cyl' ? (cfg.cylH || rad * 0.5) : 0.31;
-          const inside = cfg.type === 'cyl' && cfg.cylShape === 'cylinder'
-            ? (Math.abs(y) < rad && Math.abs(z) < rad) : (Math.abs(y) < hy && Math.abs(z) < rad);
-          if (Math.abs(x) < half * 0.94 && inside && k > 6) break;
+        } else if (cfg.type === 'bar') {
+          const half = cfg.half || 1.4;
+          if (Math.abs(x) < half * 0.94 && Math.abs(y) < 0.31 && Math.abs(z) < 0.31 && k > 6) break;
         } else {
           const rr = Math.hypot(x, z);
           if (Math.abs(y) < RING_AXIAL_HALF * 0.92 && rr > (cfg.R - 0.28) && rr < (cfg.R + 0.28) && k > 6) break;
@@ -246,7 +218,7 @@
   // 两极核局部坐标（与 GLSL bipolarZeta 内 nL / sL 严格一致）
   function poleLocalPositions(cfg) {
     if (cfg.type === 'ring') return { n: [0, RING_AXIAL_HALF, 0], s: [0, -RING_AXIAL_HALF, 0] };
-    const h = cfg.type === 'cyl' ? (cfg.cylHalf || 1.27) : (cfg.half || 1.4) * 0.98;
+    const h = (cfg.half || 1.4) * 0.98;
     return { n: [h, 0, 0], s: [-h, 0, 0] };
   }
 
@@ -370,7 +342,7 @@
     return { s: sMain, line: lineMain, acc: acc / Math.max(nL, 6), bHatW, Nw };
   }
 
-  const API = { RING_AXIAL_HALF, RING_N, ARRAY_MAX, arrayPoles, cylPoles, phiLocal, bLocal, seedPoints, traceLines, poleLocalPositions, applyModelVec, bipolarPlaneSample, gardiSample };
+  const API = { RING_AXIAL_HALF, RING_N, ARRAY_MAX, arrayPoles, phiLocal, bLocal, seedPoints, traceLines, poleLocalPositions, applyModelVec, bipolarPlaneSample, gardiSample };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   root.Physics = API;
 })(typeof window !== 'undefined' ? window : globalThis);

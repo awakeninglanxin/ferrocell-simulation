@@ -1,4 +1,4 @@
-PASS 全部 input/button/select 归属 #cdDock（0 漏网） (110 个控件)
+PASS 全部 input/button/select 归属 #cdDock（0 漏网） (101 个控件)
 PASS 画布在视口内且 max(canvas.right) < dock.left（不与浮窗同侧） (cRight=1134, dLeft=1140)
 PASS 左上结果牌为纯只读（无 input/button）
 PASS N极贴面显影膜真实渲染（程序链接正常 + 中心像素暖陶土色而非裸露磁铁红盖/空背景） ({"avg":[118,70,60],"filmVis":true,"progCount":3,"badProg":0})

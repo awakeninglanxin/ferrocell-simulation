@@ -2,7 +2,6 @@
 function defaultCfg(over) {
   const c = {
     type: 'bar', half: 1.4, M: 2.2, R: 1.3, soft: 0.28,
-    cylShape: 'cube', cylHalf: 1.27, cylR: 1.27, cylH: 0.635, showMagnetBody: true, fig4Paper: false,
     placeMode: 'north', gap: 0.16, plateY: -0.95, filmSize: 5.2, discR: 2.2,
     colorMode: 0, gain: 1.0, opacity: 0.96, isoAlpha: 0.10, isoDensity: 6.0,
     ledN: 36, ledRadius: 3.55, ledHeight: 0.55, ledPalette: 3, scatter: 0.018,
@@ -103,26 +102,6 @@ function makeView(container, initCfg, opts) {
       g.userData.axisLocal = new THREE.Vector3(1, 0, 0);
       g.userData.nTipLocal = new THREE.Vector3(half + 0.05, 0, 0);
       g.userData.sTipLocal = new THREE.Vector3(-half - 0.05, 0, 0);
-    } else if (this.cfg.type === 'cyl') {
-      // 有限体圆柱/方块磁铁（Gardi Fig.4）：磁化沿局部 +x，两端面 x=±cylHalf 为 N/S 极面
-      const c = this.cfg, hL = c.cylHalf || 1.27, rC = c.cylR || 1.27, hy = c.cylH || rC * 0.5;
-      const isCyl = c.cylShape === 'cylinder';
-      const geo = isCyl ? new THREE.CylinderGeometry(rC, rC, hL * 2, 48) : new THREE.BoxGeometry(hL * 2, hy * 2, rC * 2);
-      geo.rotateZ(-Math.PI / 2); // 圆柱默认轴沿 y → 转到 x
-      const body = new THREE.Mesh(geo,
-        new THREE.MeshStandardMaterial({ color: 0xd96830, metalness: 0.2, roughness: 0.45, emissive: 0x4a1804, emissiveIntensity: 0.5 }));
-      g.add(body); bodyMeshes.push(body);
-      const nCap = isCyl
-        ? new THREE.Mesh(new THREE.CylinderGeometry(rC * 1.01, rC * 1.01, 0.06, 48), new THREE.MeshBasicMaterial({ color: 0xd92626 }))
-        : new THREE.Mesh(new THREE.BoxGeometry(0.06, hy * 2.02, rC * 2.02), new THREE.MeshBasicMaterial({ color: 0xd92626 }));
-      nCap.rotation.z = -Math.PI / 2; nCap.position.x = hL; g.add(nCap); bodyMeshes.push(nCap);
-      const sCap = isCyl
-        ? new THREE.Mesh(new THREE.CylinderGeometry(rC * 1.01, rC * 1.01, 0.06, 48), new THREE.MeshBasicMaterial({ color: 0x2455d6 }))
-        : new THREE.Mesh(new THREE.BoxGeometry(0.06, hy * 2.02, rC * 2.02), new THREE.MeshBasicMaterial({ color: 0x2455d6 }));
-      sCap.rotation.z = -Math.PI / 2; sCap.position.x = -hL; g.add(sCap); bodyMeshes.push(sCap);
-      g.userData.axisLocal = new THREE.Vector3(1, 0, 0);
-      g.userData.nTipLocal = new THREE.Vector3(hL + 0.05, 0, 0);
-      g.userData.sTipLocal = new THREE.Vector3(-hL - 0.05, 0, 0);
     } else {
       // 环形磁铁：磁化沿 +y（上 N 下 S），圆环在 xz 平面
       const tor = new THREE.Mesh(
@@ -161,10 +140,8 @@ function makeView(container, initCfg, opts) {
     grp.userData = { n, s };
     this.magnetObj.add(grp);
     this.labels = grp;
-    if (this.cfg.type === 'bar' || this.cfg.type === 'cyl') {
-      const hx = this.cfg.type === 'cyl' ? (this.cfg.cylHalf || 1.27) * 0.8 : this.cfg.half * 0.8;
-      const ry = this.cfg.type === 'cyl' ? (this.cfg.cylH || (this.cfg.cylR || 1.27) * 0.5) + 0.28 : 0.62;
-      const rz = this.cfg.type === 'cyl' ? (this.cfg.cylR || 1.27) * 0.25 : 0.28;
+    if (this.cfg.type === 'bar') {
+      const hx = this.cfg.half * 0.8, ry = 0.62, rz = 0.28;
       n.position.set(hx, ry, rz); s.position.set(-hx, ry, rz);
     } else {
       const R = this.cfg.R;
@@ -225,7 +202,7 @@ function makeView(container, initCfg, opts) {
     const q = new THREE.Quaternion(); this.magnetObj.getWorldQuaternion(q);
     const axisW = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
     if (c.type === 'ring' || c.type === 'array') axisW.set(0, 1, 0).applyQuaternion(q);
-    const halfEff = c.type === 'bar' ? c.half : (c.type === 'cyl' ? (c.cylHalf || 1.27) : (c.type === 'array' ? 0.16 : Physics.RING_AXIAL_HALF));
+    const halfEff = c.type === 'bar' ? c.half : (c.type === 'array' ? 0.16 : Physics.RING_AXIAL_HALF);
     const zAxis = new THREE.Vector3(0, 0, 1);
 
     const placeOnAxis = (m, sign) => {
@@ -270,6 +247,7 @@ function makeView(container, initCfg, opts) {
     if (c.placeMode === 'dish') {
       n.set(0, 1, 0);
     } else {
+      // bar 磁轴沿局部 +X；ring/array 轴沿 +Y
       if (c.type === 'bar') n.set(c.placeMode === 'south' ? -1 : 1, 0, 0);
       else n.set(0, c.placeMode === 'south' ? -1 : 1, 0);
       n.applyQuaternion(q);
@@ -290,9 +268,9 @@ function makeView(container, initCfg, opts) {
       if (camDir.dot(n) < 0) n.negate(); // 始终朝观察侧
       u.uNWorld.value.copy(n);
     }
-    u.uType.value = c.type === 'bar' ? 0 : (c.type === 'ring' ? 1 : (c.type === 'cyl' ? 3 : 2));
-    if (c.type === 'array' || c.type === 'cyl') {
-      const poles = c.type === 'cyl' ? Physics.cylPoles(c) : Physics.arrayPoles(c);
+    u.uType.value = c.type === 'bar' ? 0 : (c.type === 'ring' ? 1 : 2);
+    if (c.type === 'array') {
+      const poles = Physics.arrayPoles(c);
       u.uPoleN.value = Math.min(Physics.ARRAY_MAX, poles.length);
       for (let i = 0; i < u.uPoleN.value; i++) {
         const p = poles[i];
@@ -303,14 +281,9 @@ function makeView(container, initCfg, opts) {
     } else {
       u.uPoleN.value = 0; u.uArrayView.value = 0;
     }
-    u.uHalf.value = c.type === 'cyl' ? (c.cylHalf || 1.27) : c.half;
+    u.uHalf.value = c.half;
     u.uM.value = c.M; u.uR.value = c.R; u.uSoft.value = c.soft;
     u.uColorMode.value = c.colorMode;
-    u.uFig4Paper.value = c.fig4Paper ? 1 : 0;
-    if (this.magnetObj && this.magnetObj.userData.bodyMeshes) {
-      const showBody = c.showMagnetBody !== false;
-      for (const m of this.magnetObj.userData.bodyMeshes) m.visible = showBody;
-    }
     u.uGain.value = c.gain; u.uOpacity.value = c.opacity;
     u.uIsoAlpha.value = c.isoAlpha; u.uIsoDensity.value = c.isoDensity;
     u.uLedN.value = c.ledN; u.uLedRadius.value = c.ledRadius; u.uLedHeight.value = c.ledHeight;
@@ -366,7 +339,7 @@ function makeView(container, initCfg, opts) {
     const q = new THREE.Quaternion(); this.magnetObj.getWorldQuaternion(q);
     const axisW = axisL.clone().applyQuaternion(q).normalize();
     const pos = new THREE.Vector3(); this.magnetObj.getWorldPosition(pos);
-    const halfEff = c.type === 'bar' ? c.half : (c.type === 'cyl' ? (c.cylHalf || 1.27) : (c.type === 'array' ? 0.16 : Physics.RING_AXIAL_HALF));
+    const halfEff = c.type === 'bar' ? c.half : (c.type === 'array' ? 0.16 : Physics.RING_AXIAL_HALF);
     const filmCenter = pos.clone().addScaledVector(axisW, (name === 'south' ? -1 : 1) * (halfEff + c.gap));
     const halfFovTan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
     const dist = Math.max(2.2, (c.filmSize * 0.5) / halfFovTan * 1.14);

@@ -23,6 +23,11 @@ def main():
     three_js, mini_orbit = scripts[0], scripts[1]
     assert 'THREE' in three_js and len(three_js) > 500000
     assert 'class MiniOrbit' in mini_orbit
+    # 中键拖动 = 旋转整个 3D 视角（原版中键是平移，拖动磁铁模式下左键被占用，故中键必须可独立旋转）
+    old_mb = "}else{this._mode=(e.button===2||e.button===1)?'pan':'rotate';this._last.x=e.clientX;this._last.y=e.clientY;}"
+    new_mb = "}else{if(e.button===1)e.preventDefault();this._mode=(e.button===2)?'pan':'rotate';this._last.x=e.clientX;this._last.y=e.clientY;}"
+    assert old_mb in mini_orbit, 'MiniOrbit 鼠标映射未命中'
+    mini_orbit = mini_orbit.replace(old_mb, new_mb)
 
     style = read(os.path.join(SRC, 'style.css'))
     mods = ['physics.js', 'lightfield_math.js', 'lightfield.js', 'shader.js', 'scene.js', 'dock.js', 'main.js']
@@ -46,7 +51,7 @@ __STYLE__
 <body>
 <div id="app"></div>
 <div id="resHud"></div>
-<div id="hintBar">🖱 左键旋转视角 · 滚轮缩放 · 右键平移</div>
+<div id="hintBar">🖱 左键/中键旋转视角（中键同时调 tilt°/spin°）· 滚轮缩放 · 右键平移</div>
 
 <div id="split">
   <div class="half halfL"></div>
