@@ -1,4 +1,4 @@
-PASS 桌面版初始化成功（无「初始化失败」弹层/异常框），全部控件归属 #cdDock 且画布不压浮窗 ({"ready":true,"total":101,"outside":0,"cRight":1134,"dLeft":1140,"errTxt":"","bodyFail":false,"glowInputs":[true,true,true,true,true,true]})
+PASS 桌面版初始化成功（无「初始化失败」弹层/异常框），全部控件归属 #cdDock 且画布不压浮窗 ({"ready":true,"total":99,"outside":0,"cRight":1134,"dLeft":1140,"errTxt":"","bodyFail":false,"glowInputs":[true,true,true,true,true,true]})
 PASS 默认「显示 3D 全空间光磁力线」为可选项关闭态 ({"showGlow":false,"grpVis":false})
 PASS 勾选一次开关即开启 3D 光磁力线并显著改变三维渲染像素 ({"toggle1":{"ok":true,"before":false,"after":true,"cfg":true},"diffOn":{"frac":0.06782552083333333,"rms":44.19308949861363},"goldAfter":{"gold":64240,"blue":0}})
 PASS WebGL 全部着色程序链接可运行（含光丝带 ShaderMaterial，A18①） ({"n":4,"allOk":true})

@@ -172,15 +172,21 @@ const widthAfterDrag = await evaluate(`({dw:document.getElementById('cdDock').ge
 check(Math.abs(widthAfterDrag.dw - (layout.dW + 60)) < 4 && widthAfterDrag.cr < widthAfterDrag.dl,
   '拖左缘手柄 60px 浮窗宽度实时增大且画布同步让位', JSON.stringify(widthAfterDrag));
 
-// 5. 数字输入口 N241：设 M=3.7 走同一 applyParam
+// 5. 数字输入口 N241 + A12④：M 在光丝档隐藏、在等势线档显示且数字输入与滑条同源
 const n241 = await evaluate(`(()=>{
-  const row=document.querySelector('.p-row[data-param-key="M"] input[type=range]');
-  const wrap=row.parentElement;
-  const num=wrap.querySelector('input[type=number]');
+  const A=window.__app, mRow=document.querySelector('.p-row[data-param-key="M"]');
+  const hiddenAt0 = mRow.getBoundingClientRect().height === 0;
+  A.applyParam('colorMode', 1);
+  const shownAt1 = mRow.getBoundingClientRect().height > 0;
+  const row=mRow.querySelector('input[type=range]');
+  const num=mRow.querySelector('input[type=number]');
   num.value='3.7'; num.dispatchEvent(new Event('change',{bubbles:true}));
-  return {cfgM:window.__app.getV ? 0 : window.__app.V.cfg.M, rangeVal:row.value};
+  const out={hiddenAt0,shownAt1,cfgM:A.V.cfg.M,rangeVal:row.value};
+  A.applyParam('M', 2.2); A.applyParam('colorMode', 0);
+  return out;
 })()`);
-check(n241.cfgM === 3.7 && Math.abs(parseFloat(n241.rangeVal) - 3.7) < 1e-6, 'N241 数字输入口与滑条同源同步', JSON.stringify(n241));
+check(n241.hiddenAt0 && n241.shownAt1 && n241.cfgM === 3.7 && Math.abs(parseFloat(n241.rangeVal) - 3.7) < 1e-6,
+  'N241 数字输入口与滑条同源同步（且 M 随生效模式显隐）', JSON.stringify(n241));
 
 // 6. 显色模式切换：A12④ 按模式重建参数控件 + 画布像素变化
 const modeTest = await evaluate(`(()=>{
@@ -198,6 +204,22 @@ const modeTest = await evaluate(`(()=>{
 await sleep(300);
 check(modeTest.hasLedAt0 && !modeTest.ledStillThereAt2 && modeTest.hasAbsorb && modeTest.cm === 1,
   'A12④ 切显色模式后专属滑条重建（Ferrocell 滑条已移除、漏磁滑条出现）', JSON.stringify(modeTest));
+
+// 6b. A12④ 总开关关闭时子控件隐藏（RSI 参数体系自评迭代）
+const visTest = await evaluate(`(()=>{
+  const A=window.__app, vis=k=>{const r=document.querySelector('.p-row[data-param-key="'+k+'"]');return r?r.getBoundingClientRect().height>0:false;};
+  const l0=A.V.cfg.showLines, g0=A.V.cfg.showGlow;
+  A.applyParam('showLines',false); A.applyParam('showGlow',false);
+  const off={density:vis('density'),steps:vis('steps'),lineOpacity:vis('lineOpacity'),
+    glowFull:vis('showGlowFull'),glowAz:vis('glowAz'),glowRim:vis('glowRim'),glowGain:vis('glowGain')};
+  A.applyParam('showLines',true); A.applyParam('showGlow',true);
+  const on={density:vis('density'),steps:vis('steps'),lineOpacity:vis('lineOpacity'),
+    glowFull:vis('showGlowFull'),glowAz:vis('glowAz'),glowRim:vis('glowRim'),glowGain:vis('glowGain')};
+  A.applyParam('showLines',l0); A.applyParam('showGlow',g0);
+  return {off,on};
+})()`);
+check(Object.values(visTest.off).every(v=>!v) && Object.values(visTest.on).every(v=>v),
+  'A12④ 磁力线/3D光网子控件随总开关显隐（无死参数挂在面板）', JSON.stringify(visTest));
 
 const s2 = await shot('02_isopotential_side.png', false);
 const c2 = await shot('02_canvas.png', true);

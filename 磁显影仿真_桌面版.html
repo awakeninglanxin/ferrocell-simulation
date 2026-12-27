@@ -73,7 +73,7 @@ button{font-family:inherit}
 <body>
 <div id="app"></div>
 <div id="resHud"></div>
-<div id="hintBar">🖱 左键/中键旋转视角（中键同时调 tilt°/spin°）· 滚轮缩放 · 右键平移</div>
+<div id="hintBar">🖱 左键旋转视角 · 中键水平拖动只调磁铁 spin°（切面角度不变）· 滚轮缩放 · 右键平移</div>
 
 <div id="split">
   <div class="half halfL"></div>
@@ -104,6 +104,17 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 
 </script>
 <script>
+/* 全局鼠标拖动互斥锁：左/中/右不可同时驱动拖动（老师 2026-12-27 要求） */
+window.__ferroDrag={
+  owner:null,
+  bit:{left:1,right:2,middle:4},
+  keyOf(e){return e.button===1?'middle':(e.button===2?'right':(e.button===0?'left':null));},
+  acquire(e){const k=this.keyOf(e);if(!k)return false;if(this.owner&&this.owner!==k)return false;this.owner=k;return true;},
+  isOwner(e){if(!this.owner)return false;const m=this.bit[this.owner];return e.buttons!==undefined&&e.buttons!==0&&(e.buttons&m)!==0;},
+  release(e){const k=this.keyOf(e);if(k&&this.owner===k)this.owner=null;},
+  clear(){this.owner=null;}
+};
+
 // ===== 自带极简轨道控制器（不依赖OrbitControls，避免CDN 404白屏） =====
 class MiniOrbit{
   constructor(camera,dom){
@@ -141,7 +152,7 @@ class MiniOrbit{
     if(e.pointerType==='touch'){
       if(this._p1===null){this._p1=e.pointerId;this._last.x=e.clientX;this._last.y=e.clientY;}
       else if(this._p2===null){this._p2=e.pointerId;this._pinchD=this._dist();}
-    }else{if(e.button===1)e.preventDefault();this._mode=(e.button===2)?'pan':'rotate';this._last.x=e.clientX;this._last.y=e.clientY;}
+    }else{if(e.button===1){e.preventDefault();if(!window.__ferroDrag.acquire(e))return;this._mode=null;this._last.x=e.clientX;this._last.y=e.clientY;return;}if(!window.__ferroDrag.acquire(e))return;this._mode=(e.button===2)?'pan':'rotate';this._last.x=e.clientX;this._last.y=e.clientY;}
   }
   _dist(){const ds=this._ptr(this._p1),de=this._ptr(this._p2);if(!ds||!de)return 0;
     return Math.hypot(ds.clientX-de.clientX,ds.clientY-de.clientY);}
@@ -163,6 +174,7 @@ class MiniOrbit{
         }
       }
     }else if(this._mode){
+      if(!window.__ferroDrag.isOwner(e)){this._mode=null;window.__ferroDrag.clear();return;}
       const dx=e.clientX-this._last.x,dy=e.clientY-this._last.y;
       this._last.x=e.clientX;this._last.y=e.clientY;
       if(this._mode==='rotate'){
@@ -180,7 +192,7 @@ class MiniOrbit{
     delete this._pointers[e.pointerId];
     if(e.pointerType==='touch'){if(this._p1===e.pointerId)this._p1=this._p2,this._p2=null;else if(this._p2===e.pointerId)this._p2=null;
       if(this._p1===null)this._pinchD=0;}
-    else this._mode=null;
+    else {this._mode=null;window.__ferroDrag.release(e);}
   }
   update(force){
     if(!this.enabled&&!force)return;
@@ -1864,6 +1876,7 @@ function createDock(appApi) {
 
   function addCheck(parent, key, label) {
     const row = mkEl('div', 'p-row chk', parent);
+    row.dataset.paramKey = key;
     const cb = mkEl('input');
     cb.type = 'checkbox'; cb.checked = !!appApi.getCfg()[key]; cb.id = 'chk_' + key;
     const lb = mkEl('label', '', row, label);
@@ -1902,7 +1915,8 @@ function createDock(appApi) {
   ], it => it.v === appApi.getCfg().type, v => appApi.applyParam('type', v), false);
   const halfRow = addRange(body, 'half', '磁体半长 half', 0.8, 2.4, 0.05);
   const rRow = addRange(body, 'R', '环半径 R', 0.8, 2.2, 0.05);
-  addRange(body, 'M', '磁化强度 M', 0.6, 5.0, 0.1);
+  // M 仅缩放 |B| 幅值，Gardi 光丝用归一化 B̂ 故 mode 0 下无效 → 随模式显隐
+  const mRow = addRange(body, 'M', '磁化强度 M（仅场强/等势线档）', 0.6, 5.0, 0.1);
   addRange(body, 'soft', '极核软化半径（调极斑大小）', 0.12, 0.7, 0.01);
   const arrayRow = addBtns(body, '阵列构型（论文图）', [
     { v: 12, label: '12极 (外6大+内6小)' }, { v: 10, label: '10极 (外6大+内4小)' }
@@ -1910,8 +1924,8 @@ function createDock(appApi) {
   const arrayViewRow = addCheck(body, 'arrayView', '论文黑底彩灯 + 磁极黑圆孔白环');
   const arrayOuterRow = addRange(body, 'arrayOuter', '外圈磁极环半径', 1.2, 2.4, 0.04);
   const arrayPoleRRow = addRange(body, 'arrayPoleR', '外圈磁极半径（黑圆孔大小）', 0.25, 0.7, 0.01);
-  const tiltRow = addRange(body, 'tiltDeg', '磁铁轴向倾角 tilt°（0=水平横放，90=N竖直向上）', -90, 90, 1);
-  const spinRow = addRange(body, 'spinDeg', '磁铁整体旋转角 spin°（对应「旋转磁铁」角度）', 0, 360, 1);
+  const tiltRow = addRange(body, 'tiltDeg', '磁铁倾角 tilt°（0横放 / 90竖直）', -90, 90, 1);
+  const spinRow = addRange(body, 'spinDeg', '磁铁旋转角 spin°（对应「旋转磁铁」）', 0, 360, 1);
 
   // ---------- 2. 显影膜位置 ----------
   secTitle('显影膜位置（培养皿切面）');
@@ -1930,17 +1944,19 @@ function createDock(appApi) {
   addRange(body, 'gain', '显影增益', 0.3, 2.2, 0.05);
   addRange(body, 'opacity', '显影膜不透明度', 0.1, 1.0, 0.02);
   const isoDenRow = addRange(body, 'isoDensity', '等势线密度', 1.0, 24.0, 0.5);
-  const isoAlRow = addRange(body, 'isoAlpha', 'Φ 参照线亮度（Loxodrome档叠加用）', 0, 1.0, 0.02);
 
   // 动态模式参数区：A12④ 切换模式时重建对应滑块，隐藏/移除失效参数
   const modeHost = mkEl('div', '', body);
   modeHost.id = 'modeParamHost';
   const modeExtraRows = [];
+  let lastBuiltCm = null;
   function rebuildModeParams() {
+    const cm = appApi.getCfg().colorMode;
+    if (lastBuiltCm === cm) return; // 仅在显色模型切换时重建，避免无谓 DOM 抖动
+    lastBuiltCm = cm;
     // 清空并重建模式专属控件（杜绝「旧档滑条还挂着、调了没反应」）
     modeExtraRows.length = 0;
     modeHost.innerHTML = '';
-    const cm = appApi.getCfg().colorMode;
     if (cm === 0) {
       mkEl('div', 'cd-sec', modeHost, 'Ferrocell 光丝（Gardi 严格判亮）');
       modeExtraRows.push(addBtns(modeHost, '灯环配色', [
@@ -1968,15 +1984,15 @@ function createDock(appApi) {
   // ---------- 4. 磁力线 ----------
   secTitle('磁力线（B = −∇Φ 同源）');
   addCheck(body, 'showLines', '显示磁力线');
-  addRange(body, 'density', '磁力线根数', 6, 40, 1);
-  addRange(body, 'steps', '磁力线积分步数', 60, 500, 10);
-  addRange(body, 'lineOpacity', '磁力线透明度', 0.15, 1.0, 0.05);
+  const linesDensityRow = addRange(body, 'density', '磁力线根数', 6, 40, 1);
+  const linesStepsRow = addRange(body, 'steps', '磁力线积分步数', 60, 500, 10);
+  const linesOpacityRow = addRange(body, 'lineOpacity', '磁力线透明度', 0.15, 1.0, 0.05);
   addCheck(body, 'showLabels', 'N/S 极标注');
 
   // ---------- 4.5 3D 全空间光磁力线（非 2D 投影，独立可开关） ----------
   secTitle('3D 光磁力线（全空间立体 · 非2D投影）');
   addCheck(body, 'showGlow', '显示 3D 全空间光磁力线（总开关）');
-  addCheck(body, 'showGlowFull', '含 N→S 全空间闭合回流光线束');
+  const glowFullRow = addCheck(body, 'showGlowFull', '含 N→S 全空间闭合回流光线束');
   const bGlowPreset = mkEl('button', 'cd-wide-btn', body, '✨ 一键开启 3D 光网穹顶全景（完整包裹）');
   bGlowPreset.type = 'button'; bGlowPreset.style.width = '100%'; bGlowPreset.style.margin = '6px 0 8px'; bGlowPreset.style.padding = '7px 8px';
   bGlowPreset.onclick = () => appApi.presetGlow3D();
@@ -1986,11 +2002,11 @@ function createDock(appApi) {
   const bArray = mkEl('button', 'cd-wide-btn', body, '🌀 一键复现论文多极阵列 Ferrocell 仿真');
   bArray.type = 'button'; bArray.style.width = '100%'; bArray.style.margin = '0 0 8px'; bArray.style.padding = '7px 8px';
   bArray.onclick = () => appApi.presetArray();
-  addRange(body, 'glowAz', '方位经线根数（3D 环绕密度）', 8, 48, 1);
-  addRange(body, 'glowRim', '穹顶光网外缘半径', 1.8, 5.0, 0.1);
-  addRange(body, 'glowWidth', '光丝辉光宽度 px', 2, 20, 0.5);
-  addRange(body, 'glowGain', '光丝发光亮度', 0.2, 2.5, 0.05);
-  addBtns(body, '光线配色', [
+  const glowAzRow = addRange(body, 'glowAz', '方位经线根数（3D 环绕密度）', 8, 48, 1);
+  const glowRimRow = addRange(body, 'glowRim', '穹顶光网外缘半径', 1.8, 5.0, 0.1);
+  const glowWidthRow = addRange(body, 'glowWidth', '光丝辉光宽度 px', 2, 20, 0.5);
+  const glowGainRow = addRange(body, 'glowGain', '光丝发光亮度', 0.2, 2.5, 0.05);
+  const glowPaletteRow = addBtns(body, '光线配色', [
     { v: 0, label: '参考图暖金' }, { v: 1, label: 'N金→S冰蓝' }
   ], it => it.v === appApi.getCfg().glowPalette, v => appApi.applyParam('glowPalette', v), false);
   mkEl('div', 'legend-note', body, '所有光线沿同一 B=−∇Φ 在三维空间积分成完整 N→S 闭合回流线束（非 2D 投影），随磁铁平移/倾角/自转整体联动；取消「显示显影膜」可看纯 3D 立体光场。');
@@ -2078,12 +2094,24 @@ function createDock(appApi) {
     gapRow.style.display = (pm === 'north' || pm === 'south') ? '' : 'none';
     plateYRow.style.display = pm === 'dish' ? '' : 'none';
     const cm = appApi.getCfg().colorMode;
+    const c = appApi.getCfg();
+    // A12④：M 只缩放 |B| 幅值；mode 0 用归一化 B̂ 故严格无效，仅 mode 1/2/3 生效
+    mRow.style.display = (cm === 0) ? 'none' : '';
     isoDenRow.style.display = (cm === 1 || cm === 2) ? '' : 'none';
-    isoAlRow.style.display = 'none';
     discRRow.style.display = (cm === 0) ? '' : 'none';
+    const showLines = !!c.showLines;
+    linesDensityRow.style.display = showLines ? '' : 'none';
+    linesStepsRow.style.display = showLines ? '' : 'none';
+    linesOpacityRow.style.display = showLines ? '' : 'none';
+    const showGlow = !!c.showGlow;
+    glowFullRow.style.display = showGlow ? '' : 'none';
+    glowAzRow.style.display = showGlow ? '' : 'none';
+    glowRimRow.style.display = showGlow ? '' : 'none';
+    glowWidthRow.style.display = showGlow ? '' : 'none';
+    glowGainRow.style.display = showGlow ? '' : 'none';
+    glowPaletteRow.style.display = showGlow ? '' : 'none';
     rebuildModeParams();
     modeExtraRows.forEach(r => { if (r._sync) r._sync(); });
-    // 高亮视角按钮
   }
   // 只回读数值与按钮高亮，绝不重建 DOM（避免拖动中的滑条被 innerHTML 重建打断）
   function syncValues() {
@@ -2263,13 +2291,16 @@ function createDock(appApi) {
         tv.applyFilm();
         break;
       case 'showLines':
-        tv.lineGroup.visible = val; break;
+        tv.lineGroup.visible = val;
+        if (dock) dock._syncVisibility();
+        break;
       case 'lineOpacity':
         tv.lineGroup.children.forEach(l => { l.material.opacity = val; });
         break;
       case 'showGlow': case 'showGlowFull': case 'showGlowWeave':
         if (tv.lightGroup && tv.lightGroup.children.length === 0 && c.showGlow) tv.buildGlowField();
         tv.syncFilmUniforms();
+        if (dock) dock._syncVisibility();
         break;
       case 'glowAz': case 'glowRim':
         tv.buildGlowField(); break;
@@ -2461,7 +2492,7 @@ function createDock(appApi) {
     applyBg(V, V.cfg.bgDark);
     V.setView('north');
     if (dock) { dock._setViewHighlight('north'); dock._syncVisibility(); }
-    document.getElementById('hintBar').textContent = '🖱 左键/中键旋转视角（中键同时调 tilt°/spin°）· 滚轮缩放 · 右键平移';
+    document.getElementById('hintBar').textContent = '🖱 左键旋转视角 · 中键水平拖动只调磁铁 spin°（切面角度不变）· 滚轮缩放 · 右键平移';
     toast('已恢复全部默认参数');
   }
 
@@ -2485,6 +2516,7 @@ function createDock(appApi) {
       setNdc(e); ray.setFromCamera(ndc, V.camera);
       const hits = ray.intersectObject(V.magnetObj, true);
       if (hits.length) {
+        if (!window.__ferroDrag.acquire(e)) return; // 按键互斥：中键/右键拖动期间不许左键拖磁铁
         dragging = true;
         const n = new THREE.Vector3(); V.camera.getWorldDirection(n);
         plane.setFromNormalAndCoplanarPoint(n, hits[0].point);
@@ -2493,6 +2525,7 @@ function createDock(appApi) {
     });
     window.addEventListener('pointermove', e => {
       if (!dragging || !dragMode) return;
+      if (!window.__ferroDrag.isOwner(e)) { dragging = false; window.__ferroDrag.clear(); return; }
       setNdc(e); ray.setFromCamera(ndc, V.camera);
       if (ray.ray.intersectPlane(plane, hitP)) {
         V.pose.pos.copy(hitP).add(offset);
@@ -2503,28 +2536,28 @@ function createDock(appApi) {
         V.applyFilm();
       }
     });
-    const up = () => { dragging = false; };
+    const up = e => { dragging = false; if (e) window.__ferroDrag.release(e); };
     window.addEventListener('pointerup', up);
     dom.addEventListener('pointerleave', up);
   }
 
-  // 中键拖动：在旋转 3D 视角（MiniOrbit）的同时，水平改 spin°、垂直改 tilt°，滑条实时联动
+  // 中键拖动：只改磁铁整体旋转角 spin°（水平 0.35°/px）；不旋转 3D 视角、不改 tilt°，培养皿切面角度恒定
   function setupMiddleOrientationDrag() {
     const dom = V.renderer.domElement;
     let mid = null;
     dom.addEventListener('pointerdown', e => {
       if (e.button !== 1) return;
+      if (!window.__ferroDrag.acquire(e)) return; // 按键互斥：左键/右键拖动期间不许中键改姿态
       const c = getCfg();
-      mid = { x: e.clientX, y: e.clientY, tilt: c.tiltDeg || 0, spin: c.spinDeg || 0 };
+      mid = { x: e.clientX, spin: c.spinDeg || 0 };
     });
     window.addEventListener('pointermove', e => {
       if (!mid) return;
+      if (!window.__ferroDrag.isOwner(e)) { mid = null; window.__ferroDrag.clear(); return; }
       const spin = +(((mid.spin + (e.clientX - mid.x) * 0.35) % 360 + 360) % 360).toFixed(1);
-      const tilt = +Math.max(-180, Math.min(180, mid.tilt - (e.clientY - mid.y) * 0.35)).toFixed(1);
       applyParam('spinDeg', spin);
-      applyParam('tiltDeg', tilt);
     });
-    const up = () => { mid = null; };
+    const up = e => { mid = null; if (e) window.__ferroDrag.release(e); };
     window.addEventListener('pointerup', up);
     dom.addEventListener('pointerleave', up);
   }

@@ -23,11 +23,39 @@ def main():
     three_js, mini_orbit = scripts[0], scripts[1]
     assert 'THREE' in three_js and len(three_js) > 500000
     assert 'class MiniOrbit' in mini_orbit
-    # 中键拖动 = 旋转整个 3D 视角（原版中键是平移，拖动磁铁模式下左键被占用，故中键必须可独立旋转）
+    # 中键拖动只改磁铁 spin°（由 main.js 处理），绝不旋转 3D 视角，保证培养皿切面角度恒定
     old_mb = "}else{this._mode=(e.button===2||e.button===1)?'pan':'rotate';this._last.x=e.clientX;this._last.y=e.clientY;}"
-    new_mb = "}else{if(e.button===1)e.preventDefault();this._mode=(e.button===2)?'pan':'rotate';this._last.x=e.clientX;this._last.y=e.clientY;}"
+    new_mb = ("}else{if(e.button===1){e.preventDefault();"
+              "if(!window.__ferroDrag.acquire(e))return;"
+              "this._mode=null;this._last.x=e.clientX;this._last.y=e.clientY;return;}"
+              "if(!window.__ferroDrag.acquire(e))return;"
+              "this._mode=(e.button===2)?'pan':'rotate';this._last.x=e.clientX;this._last.y=e.clientY;}")
     assert old_mb in mini_orbit, 'MiniOrbit 鼠标映射未命中'
     mini_orbit = mini_orbit.replace(old_mb, new_mb)
+    # 鼠标按键拖动互斥：左/中/右任一时刻只能有一个按键持有拖动权，且 pointermove 校验 buttons 位掩码
+    old_mv = "    }else if(this._mode){\n      const dx=e.clientX-this._last.x,dy=e.clientY-this._last.y;"
+    new_mv = ("    }else if(this._mode){\n"
+              "      if(!window.__ferroDrag.isOwner(e)){this._mode=null;window.__ferroDrag.clear();return;}\n"
+              "      const dx=e.clientX-this._last.x,dy=e.clientY-this._last.y;")
+    assert old_mv in mini_orbit, 'MiniOrbit _move 未命中'
+    mini_orbit = mini_orbit.replace(old_mv, new_mv)
+    old_up = "    else this._mode=null;"
+    new_up = "    else {this._mode=null;window.__ferroDrag.release(e);}"
+    assert old_up in mini_orbit, 'MiniOrbit _up 未命中'
+    mini_orbit = mini_orbit.replace(old_up, new_up)
+    drag_lock = """
+/* 全局鼠标拖动互斥锁：左/中/右不可同时驱动拖动（老师 2026-12-27 要求） */
+window.__ferroDrag={
+  owner:null,
+  bit:{left:1,right:2,middle:4},
+  keyOf(e){return e.button===1?'middle':(e.button===2?'right':(e.button===0?'left':null));},
+  acquire(e){const k=this.keyOf(e);if(!k)return false;if(this.owner&&this.owner!==k)return false;this.owner=k;return true;},
+  isOwner(e){if(!this.owner)return false;const m=this.bit[this.owner];return e.buttons!==undefined&&e.buttons!==0&&(e.buttons&m)!==0;},
+  release(e){const k=this.keyOf(e);if(k&&this.owner===k)this.owner=null;},
+  clear(){this.owner=null;}
+};
+"""
+    mini_orbit = drag_lock + mini_orbit
 
     style = read(os.path.join(SRC, 'style.css'))
     mods = ['physics.js', 'lightfield_math.js', 'lightfield.js', 'shader.js', 'scene.js', 'dock.js', 'main.js']
@@ -51,7 +79,7 @@ __STYLE__
 <body>
 <div id="app"></div>
 <div id="resHud"></div>
-<div id="hintBar">🖱 左键/中键旋转视角（中键同时调 tilt°/spin°）· 滚轮缩放 · 右键平移</div>
+<div id="hintBar">🖱 左键旋转视角 · 中键水平拖动只调磁铁 spin°（切面角度不变）· 滚轮缩放 · 右键平移</div>
 
 <div id="split">
   <div class="half halfL"></div>
@@ -116,9 +144,10 @@ code{background:#f3f4f6;padding:1px 5px;border-radius:4px}
   <a class="btn" href="磁显影仿真_桌面版.html"><b>打开桌面版 →</b><br>宽屏右浮窗 300px，全部滑条与按钮在右侧</a>
 </div>
 <ul>
-  <li><b>显色模型 5 档可切</b>：默认档「Ferrocell光丝/双极ζ(分层)」内可三选一——仅 Ferrocell 光丝（Gardi 论文严格判亮 |B̂·N̂|&lt;T，逐灯平均，与 3D 磁力线同一 B(r)，文献称约 90° 偏移）/ 仅双极 ζ（莫比乌斯 horocycle 对照）/ 两者叠加；另有磁标势等势线 Φ_m / 法向漏磁 |B·n| / 场强 |B| / 双极ζ复势纯对照。切换时只显示当前层有效的滑条。</li>
-  <li><b>显影膜位置 4 档可切</b>：N 极正上方贴面（默认）/ S 极正上方贴面 / Bloch 中面（位于磁铁中心）/ 培养皿水平液层。横放磁铁时液层自动呈 N、S 正下方双涡核 + 相连沙漏带纹理，磁铁远近、位置、倾角（tilt° 滑条）任意改变均由同一 3D→2D 正交投影双极 ζ 公式连续映射、不发散不出错。</li>
-  <li><b>3D 全空间光磁力线（与 2D 严格同源，非投影假线）</b>：经线沿同一 B=−∇Φ 在三维空间 RK2 积分，纬环为磁通管同轴截面圆；「✨ 一键开启 3D 光网穹顶全景」纯看立体光网，「🔗 3D+2D 同源对照」同屏叠加 3D 磁力线与 2D Gardi 光丝，直接对照同一 B(r) 驱动的三维场线与二维反射亮线。</li>
+  <li><b>显色模型 4 档可切</b>：第 0 档「Ferrocell光丝显影」（Gardi 论文严格判亮 <code>|B̂·N̂|&lt;T</code>，逐灯平均，与 3D 磁力线同一 <code>B(r)</code>）；另有磁标势等势线 Φ_m / 法向漏磁 |B·n| / 场强 |B|。默认论文 6 色彩灯。</li>
+  <li><b>显影膜位置 4 档可切</b>：N 极正上方贴面（默认）/ S 极正上方贴面 / Bloch 中面（位于磁铁中心）/ 培养皿水平液层；磁铁远近 <code>gap ±2</code>、位置、倾角 <code>tilt°</code> 与整体旋转 <code>spin°</code> 任意改变均由同一软化磁荷场 <code>B=−∇Φ</code> 连续驱动。</li>
+  <li><b>3D 全空间光磁力线（与 2D 严格同源，非投影假线）</b>：沿同一 <code>B=−∇Φ</code> 在三维空间 RK2 积分；3D 光网只保留 N→S 全空间闭合回流光线束；「⚡ 分屏对比」左右可独立切换显色模型、灯环配色与 LED 灯数，物理姿态保持同步。</li>
+  <li><b>鼠标按键互斥</b>：左键旋转视角/拖动磁铁，中键水平拖动<b>只调磁铁 <code>spin°</code></b>（不旋转视角、不改变培养皿切面角度、不改 <code>tilt°</code>），同一时刻只允许一个按键持有拖动权。</li>
   <li><b>源码与构建</b>：修改 <code>src/*.js</code> / <code>src/style.css</code> 后运行 <code>python build.py</code> 重新生成，不要直接手改生成的 HTML。</li>
 </ul>
 </body>
