@@ -64,23 +64,63 @@ try {
     '整套 Fig.4 圆柱/方块已删除（仅条形/环形/多极阵列）', del);
 
   // 2. 中键拖动：只改磁铁 spin°，3D 视角与 tilt° / 培养皿切面角度恒定
-  const before = await evaluate(`(()=>{const V=window.__app.V;
+  const filmSnap = `(()=>{const V=window.__app.V, f=V.activeFilm;
+    const q=new THREE.Quaternion(); V.magnetObj.getWorldQuaternion(q);
+    const axis=new THREE.Vector3(1,0,0).applyQuaternion(q).normalize();
     return {th:V.controls._tTh, ph:V.controls._tPh, tilt:V.cfg.tiltDeg, spin:V.cfg.spinDeg,
+      nWorld:V.filmMat.uniforms.uNWorld.value.toArray().map(v=>+v.toFixed(5)),
+      filmQuat:f?f.quaternion.toArray().map(v=>+v.toFixed(5)):null,
+      filmPos:f?f.position.toArray().map(v=>+v.toFixed(5)):null,
+      axisW:axis.toArray().map(v=>+v.toFixed(5)),
+      magQuat:V.magnetObj.quaternion.toArray().map(v=>+v.toFixed(5)),
       tiltSlider:document.querySelector('.p-row[data-param-key="tiltDeg"] input[type=number]')?.value,
-      spinSlider:document.querySelector('.p-row[data-param-key="spinDeg"] input[type=number]')?.value};})()`);
+      spinSlider:document.querySelector('.p-row[data-param-key="spinDeg"] input[type=number]')?.value};})()`;
+  const before = await evaluate(filmSnap);
   await evaluate(`(()=>{const dom=window.__app.V.renderer.domElement, r=dom.getBoundingClientRect();
     const mk=(type,btn,x,y)=>dom.dispatchEvent(new PointerEvent(type,{button:btn,buttons:btn===1?4:1,
       clientX:r.left+x,clientY:r.top+y,pointerId:91,pointerType:'mouse',bubbles:true,cancelable:true}));
     mk('pointerdown',1,420,380);mk('pointermove',1,540,440);mk('pointerup',1,540,440);})()`);
   await sleep(450);
-  const after = await evaluate(`(()=>{const V=window.__app.V;
-    return {th:V.controls._tTh, ph:V.controls._tPh, tilt:V.cfg.tiltDeg, spin:V.cfg.spinDeg,
-      tiltSlider:document.querySelector('.p-row[data-param-key="tiltDeg"] input[type=number]')?.value,
-      spinSlider:document.querySelector('.p-row[data-param-key="spinDeg"] input[type=number]')?.value};})()`);
+  const after = await evaluate(filmSnap);
+  const dist = (a,b) => Math.hypot(...a.map((v,i)=>v-b[i]));
   check(Math.abs(after.th - before.th) < 1e-9 && Math.abs(after.ph - before.ph) < 1e-9 &&
         after.tilt === before.tilt && Math.abs(after.spin - before.spin) > 20 &&
-        Number(after.tiltSlider) === after.tilt && Number(after.spinSlider) === after.spin,
-    '中键拖动只改磁铁 spin°，3D 视角与 tilt° 恒定（切面角度不变）', { before, after });
+        Number(after.tiltSlider) === after.tilt && Number(after.spinSlider) === after.spin &&
+        dist(after.nWorld, before.nWorld) < 1e-4 &&
+        dist(after.filmQuat, before.filmQuat) < 1e-4 &&
+        dist(after.filmPos, before.filmPos) < 1e-4 &&
+        dist(after.axisW, before.axisW) < 1e-4,
+    '中键拖动只改磁铁 spin°，3D 视角/tilt°/培养皿切面法向与姿态恒定', { before, after });
+
+  // 2b. 条形磁铁带倾角 tilt=-16（老师截图场景）：中键改 spin° 切面仍恒定，磁铁本体绕磁轴自转
+  await evaluate(`(()=>{const A=window.__app;A.applyParam('tiltDeg',-16);A.applyParam('spinDeg',0);})()`);
+  await sleep(250);
+  const t0 = await evaluate(filmSnap);
+  await evaluate(`(()=>{const dom=window.__app.V.renderer.domElement, r=dom.getBoundingClientRect();
+    const mk=(type,btn,x,y)=>dom.dispatchEvent(new PointerEvent(type,{button:btn,buttons:btn===1?4:1,
+      clientX:r.left+x,clientY:r.top+y,pointerId:95,pointerType:'mouse',bubbles:true,cancelable:true}));
+    mk('pointerdown',1,420,380);mk('pointermove',1,560,440);mk('pointerup',1,560,440);})()`);
+  await sleep(350);
+  const t1 = await evaluate(filmSnap);
+  check(t1.tilt === -16 && Math.abs(t1.spin - t0.spin) > 20 &&
+        dist(t1.nWorld, t0.nWorld) < 1e-4 && dist(t1.filmQuat, t0.filmQuat) < 1e-4 &&
+        dist(t1.filmPos, t0.filmPos) < 1e-4 && dist(t1.axisW, t0.axisW) < 1e-4 &&
+        dist(t1.magQuat, t0.magQuat) > 1e-3,
+    '条形磁铁带倾角 tilt=-16：中键只转磁铁本体，N 极贴面角度/位置恒定', { t0, t1 });
+
+  // 2c. 培养皿液层 dish：spin° 绕世界 Y 转磁铁（图纹随动），水平切面法向/位置仍恒定
+  await evaluate(`(()=>{const A=window.__app;A.applyParam('placeMode','dish');A.applyParam('tiltDeg',60);A.applyParam('spinDeg',0);})()`);
+  await sleep(250);
+  const d0 = await evaluate(filmSnap);
+  await evaluate(`(()=>{const dom=window.__app.V.renderer.domElement, r=dom.getBoundingClientRect();
+    const mk=(type,btn,x,y)=>dom.dispatchEvent(new PointerEvent(type,{button:btn,buttons:btn===1?4:1,
+      clientX:r.left+x,clientY:r.top+y,pointerId:96,pointerType:'mouse',bubbles:true,cancelable:true}));
+    mk('pointerdown',1,420,380);mk('pointermove',1,560,440);mk('pointerup',1,560,440);})()`);
+  await sleep(350);
+  const d1 = await evaluate(filmSnap);
+  check(Math.abs(d1.spin - d0.spin) > 20 && dist(d1.axisW, d0.axisW) > 0.1 &&
+        Math.abs(Math.abs(d1.nWorld[1]) - 1) < 1e-4 && dist(d1.filmPos, d0.filmPos) < 1e-4,
+    'dish 液层：中键 spin° 仍驱动磁铁绕 Y 转（图纹变化），水平切面恒定', { d0, d1 });
 
   // 3. 分屏左右独立调参（显色模型 / 灯环配色 / LED 灯数）
   await evaluate(`(()=>{window.__app.setView('north');window.__app.applyParam('tiltDeg',0);window.__app.toggleSplit();})()`);

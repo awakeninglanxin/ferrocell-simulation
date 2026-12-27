@@ -2199,12 +2199,19 @@ function createDock(appApi) {
   }
   function getCfg() { return getTargetView().cfg; }
 
-  // 磁铁整体姿态：先绕世界 Z 轴倾斜 tiltDeg，再绕世界 Y 轴整体旋转 spinDeg
-  // （spinDeg 即「旋转磁铁」按钮背后的角度，手动滑条与自动旋转共用同一个角）
+  // 磁铁姿态：tiltDeg 绕世界 Z 轴定磁轴/切面法向；spinDeg 绕「当前切面法向」自转磁铁。
+  //  - dish 模式：切面法向恒为世界 +Y → 磁铁绕 Y 转，磁轴扫过水平液层，显影图纹随 spin° 变化；
+  //  - N/S 贴面与 Bloch 中面：切面法向 = qTilt 作用下的磁轴（bar +X / ring,array +Y）
+  //    → 绕磁轴自转，磁轴方向与贴面位置/法向严格不随 spin° 变化，中键只改 spin° 时切面角度恒定。
+  // 两参数正交，spinDeg 即「旋转磁铁」按钮背后的角度，手动滑条/中键/自动旋转共用同一角。
   function applyMagnetOrientation(view) {
     const v = view || V, c = v.cfg;
     const qTilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), (c.tiltDeg || 0) * Math.PI / 180);
-    const qSpin = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (c.spinDeg || 0) * Math.PI / 180);
+    const spinAxis = c.placeMode === 'dish'
+      ? new THREE.Vector3(0, 1, 0)
+      : (c.type === 'bar' ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0))
+          .applyQuaternion(qTilt).normalize();
+    const qSpin = new THREE.Quaternion().setFromAxisAngle(spinAxis, (c.spinDeg || 0) * Math.PI / 180);
     v.pose.quat.copy(qSpin).multiply(qTilt);
     v.magnetObj.quaternion.copy(v.pose.quat);
     v.magnetObj.updateMatrixWorld(true);
@@ -2225,7 +2232,7 @@ function createDock(appApi) {
           c.tiltDeg = 0; c.soft = 0.28;
           tv.pose.pos.set(0, 0, 0);
         }
-        tv.pose.quat.identity();
+        applyMagnetOrientation(tv);
         tv.buildMagnet();
         tv.buildFilms();
         tv.buildLines();
@@ -2250,7 +2257,7 @@ function createDock(appApi) {
         tv.applyFilm();
         break;
       case 'spinDeg':
-        // 磁铁整体旋转角（绕世界 Y 轴）：与「旋转磁铁」自动旋转共用同一角度；手动调节时暂停自动旋转
+        // 磁铁绕当前切面法向自转：贴面模式切面角度恒定；dish 模式绕 Y 转使液层图纹变化
         if (spinMode) { spinMode = false; if (dock && dock._syncSpinButton) dock._syncSpinButton(false); }
         spinAngle = (val || 0) * Math.PI / 180;
         applyMagnetOrientation(tv);
@@ -2260,6 +2267,7 @@ function createDock(appApi) {
         // 极贴面正视：默认隐去穿镜头的放射磁力线并提高膜不透明度（避免下方磁铁方块硬边透出）；用户仍可手动勾回
         if (val === 'north' || val === 'south') { c.showLines = false; c.opacity = 0.96; }
         else if (val === 'dish' || val === 'bloch') { c.showLines = true; if (c.opacity > 0.95) c.opacity = 0.86; }
+        applyMagnetOrientation(tv); // 切面法向改变 → spin° 的旋转轴随之更新
         tv.applyFilm();
         if (val === 'north' || val === 'south') { tv.setView(val); if (dock) dock._setViewHighlight(val); }
         else if (val === 'dish') { tv.setView('iso'); if (dock) dock._setViewHighlight('iso'); }
@@ -2378,7 +2386,7 @@ function createDock(appApi) {
     V.controls.enabled = !dragMode;
     document.getElementById('hintBar').textContent = dragMode
       ? '✋ 拖动磁铁模式：在画面上按住橙色磁铁拖动（再点关闭恢复转视角）'
-      : '🖱 左键/中键旋转视角（中键同时调 tilt°/spin°）· 滚轮缩放 · 右键平移';
+      : '🖱 左键旋转视角 · 中键水平拖动只调磁铁 spin°（切面角度不变）· 滚轮缩放 · 右键平移';
     return dragMode;
   }
 
@@ -2511,7 +2519,7 @@ function createDock(appApi) {
       ndc.y = -((e.clientY - r.top) / r.height) * 2 + 1;
     }
     dom.addEventListener('pointerdown', e => {
-      // 中键恒留给 3D 视角旋转；左键仅在「拖动磁铁模式」下拖动磁铁
+      // 中键留给 spin° 拖动；左键仅在「拖动磁铁模式」下拖动磁铁
       if (!dragMode || e.button !== 0) return;
       setNdc(e); ray.setFromCamera(ndc, V.camera);
       const hits = ray.intersectObject(V.magnetObj, true);
