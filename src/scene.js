@@ -52,7 +52,7 @@ function makeView(container, initCfg, opts) {
     cfg: JSON.parse(JSON.stringify(initCfg)),
     magnetObj: null, lineGroup: new THREE.Group(), lightGroup: null, lightMat: null, lightMeshes: [], plateGroup: null, ledGroup: null,
     pose: { pos: new THREE.Vector3(), quat: new THREE.Quaternion() },
-    films: {}, activeFilm: null,
+    films: {}, activeFilm: null, filmAnchor: null, // 非 null 时切面世界位置冻结（拖磁铁时培养皿切面不动）
     labels: null,
     onPlaceModeChange: opts.onPlaceModeChange || null,
     onTypeChange: opts.onTypeChange || null,
@@ -206,16 +206,21 @@ function makeView(container, initCfg, opts) {
     const zAxis = new THREE.Vector3(0, 0, 1);
 
     // 切面朝向只由磁铁类型与显影膜位置决定的世界固定轴，绝不随 tilt°/spin° 旋转
+    // 切面位置：默认沿当前磁轴跟随极面；一旦 filmAnchor 被锚定（拖磁铁时），位置与朝向双双冻结在世界中
     const fixedN = this.fixedFilmAxis();
+    const anchor = this.filmAnchor;
     const placeOnAxis = (m, sign) => {
-      const n = axisW.clone().multiplyScalar(sign).normalize(); // 位置仍沿当前磁轴跟随极面
-      m.position.copy(pos).addScaledVector(n, halfEff + c.gap);
+      if (anchor) m.position.copy(anchor);
+      else {
+        const n = axisW.clone().multiplyScalar(sign).normalize(); // 位置沿当前磁轴跟随极面
+        m.position.copy(pos).addScaledVector(n, halfEff + c.gap);
+      }
       m.quaternion.setFromUnitVectors(zAxis, fixedN); // 朝向固定：培养皿切面本身旋转角度恒定
     };
     placeOnAxis(pN, 1);
     placeOnAxis(pS, -1);
-    // Bloch 对称中面：过磁铁中心、切面朝向同样固定
-    pB.position.copy(pos);
+    // Bloch 对称中面：过磁铁中心（或锚点）、切面朝向同样固定
+    pB.position.copy(anchor || pos);
     pB.quaternion.setFromUnitVectors(zAxis, fixedN);
     pD.rotation.set(-Math.PI / 2, 0, 0); pD.position.set(0, c.plateY, 0);
 

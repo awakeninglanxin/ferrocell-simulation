@@ -68,11 +68,24 @@
     v.magnetObj.updateMatrixWorld(true);
   }
 
+  // 切面世界锚点：拖磁铁时冻结培养皿切面位置/朝向；切类型、显影位置、gap/plateY 或复位时解除
+  function clearFilmAnchor() {
+    [V, ...splitViews].forEach(v => { if (v) v.filmAnchor = null; });
+  }
+  function anchorFilms() {
+    [V, ...splitViews].forEach(v => {
+      if (!v || !v.activeFilm) return;
+      v.filmAnchor = new THREE.Vector3();
+      v.activeFilm.getWorldPosition(v.filmAnchor);
+    });
+  }
+
   function applyParam(key, val) {
     const tv = getTargetView(), c = tv.cfg;
     c[key] = val;
     switch (key) {
       case 'type':
+        clearFilmAnchor();
         spinAngle = 0; spinMode = false; c.spinDeg = 0;
         if (val === 'array') {
           // 论文多极阵列：极面正对培养皿、黑底 6 色彩灯反射判亮；保留全部原条形/环形参数
@@ -115,6 +128,7 @@
         tv.applyFilm();
         break;
       case 'placeMode':
+        clearFilmAnchor();
         // 极贴面正视：默认隐去穿镜头的放射磁力线并提高膜不透明度（避免下方磁铁方块硬边透出）；用户仍可手动勾回
         if (val === 'north' || val === 'south') { c.showLines = false; c.opacity = 0.96; }
         else if (val === 'dish' || val === 'bloch') { c.showLines = true; if (c.opacity > 0.95) c.opacity = 0.86; }
@@ -134,7 +148,8 @@
         break;
       case 'gap':
       case 'plateY': {
-        // 距离远近变化：膜物理位置改变 → 采样到的 B/Φ 改变；相机与 target 同步刚性平移，保持膜在画面中不跑位、不混入透视缩放
+        // 距离远近变化：先解除锚点恢复贴面规则，膜物理位置改变 → 采样到的 B/Φ 改变；相机与 target 同步刚性平移，保持膜在画面中不跑位
+        clearFilmAnchor();
         const prevP = new THREE.Vector3();
         if (tv.activeFilm) tv.activeFilm.getWorldPosition(prevP);
         tv.applyFilm();
@@ -237,7 +252,7 @@
     V.controls.enabled = !dragMode;
     document.getElementById('hintBar').textContent = dragMode
       ? '✋ 拖动磁铁模式：在画面上按住橙色磁铁拖动（再点关闭恢复转视角）'
-      : '🖱 左键旋转视角 · 中键水平拖动只调磁铁 spin°（切面角度不变）· 滚轮缩放 · 右键平移';
+      : '🖱 左键旋转视角 · 中键水平拖动只调磁铁 spin°（切面角度不变）· 滚轮缩放 · 右键按住磁铁移磁铁（空白处平移，切面固定）';
     return dragMode;
   }
 
@@ -279,6 +294,7 @@
   }
 
   function presetGlow3D() {
+    clearFilmAnchor();
     const c = V.cfg;
     c.showGlow = true; c.showGlowFull = true; c.showGlowWeave = false;
     c.tiltDeg = c.type === 'bar' ? 90 : 0; c.spinDeg = 0; c.glowPalette = 0; c.glowGain = 0.65; c.bgDark = true;
@@ -297,6 +313,7 @@
   }
 
   function presetSameSource() {
+    clearFilmAnchor();
     const c = V.cfg;
     c.colorMode = 0; c.layerMode = 0; c.placeMode = 'dish'; c.showPlate = true;
     c.showLines = true; c.lineOpacity = 0.55;
@@ -315,6 +332,7 @@
   }
 
   function resetMagnet() {
+    clearFilmAnchor();
     spinAngle = 0; spinMode = false; V.pose.pos.set(0, 0, 0); V.pose.quat.identity();
     V.magnetObj.position.set(0, 0, 0); V.magnetObj.quaternion.identity();
     V.cfg.tiltDeg = 0; V.cfg.spinDeg = 0;
@@ -325,6 +343,7 @@
   }
 
   function presetArray() {
+    clearFilmAnchor();
     const c = V.cfg;
     c.type = 'array'; c.arrayN = 12; c.arrayOuter = 1.72; c.arrayInnerR = 0.80; c.arrayPoleR = 0.44;
     c.placeMode = 'dish'; c.colorMode = 0; c.layerMode = 0; c.arrayView = 1;
@@ -343,6 +362,7 @@
   }
 
   function resetAll() {
+    clearFilmAnchor();
     spinMode = false; dragMode = false; spinAngle = 0;
     V.pose.pos.set(0, 0, 0); V.pose.quat.identity();
     V.cfg = defaultCfg({ placeMode: 'north' });
@@ -351,7 +371,7 @@
     applyBg(V, V.cfg.bgDark);
     V.setView('north');
     if (dock) { dock._setViewHighlight('north'); dock._syncVisibility(); }
-    document.getElementById('hintBar').textContent = '🖱 左键旋转视角 · 中键水平拖动只调磁铁 spin°（切面角度不变）· 滚轮缩放 · 右键平移';
+    document.getElementById('hintBar').textContent = '🖱 左键旋转视角 · 中键水平拖动只调磁铁 spin°（切面角度不变）· 滚轮缩放 · 右键按住磁铁移磁铁（空白处平移，切面固定）';
     toast('已恢复全部默认参数');
   }
 
@@ -370,20 +390,28 @@
       ndc.y = -((e.clientY - r.top) / r.height) * 2 + 1;
     }
     dom.addEventListener('pointerdown', e => {
-      // 中键留给 spin° 拖动；左键仅在「拖动磁铁模式」下拖动磁铁
-      if (!dragMode || e.button !== 0) return;
+      // 右键按住磁铁本体可直接移动磁铁（无需开启拖动磁铁模式），点在空白处仍由 MiniOrbit 平移；
+      // 左键仅在「拖动磁铁模式」下拖磁铁；中键恒留给 spin° 拖动
+      const isRight = e.button === 2, isLeft = e.button === 0 && dragMode;
+      if (!isRight && !isLeft) return;
+      if (isRight && !window.__ferroHitMagnet(e)) return;
       setNdc(e); ray.setFromCamera(ndc, V.camera);
       const hits = ray.intersectObject(V.magnetObj, true);
-      if (hits.length) {
-        if (!window.__ferroDrag.acquire(e)) return; // 按键互斥：中键/右键拖动期间不许左键拖磁铁
-        dragging = true;
-        const n = new THREE.Vector3(); V.camera.getWorldDirection(n);
-        plane.setFromNormalAndCoplanarPoint(n, hits[0].point);
-        if (ray.ray.intersectPlane(plane, hitP)) offset.subVectors(V.pose.pos, hitP);
-      }
+      if (!hits.length) return;
+      // 右键时 MiniOrbit 已 acquire('right') 且 _mode=null；左键拖动模式下 MiniOrbit disabled
+      // pointerdown 必须按「按键名」核对持有者，不能用 isOwner(e)（buttons 位掩码会把同时按下的中键误判为持有者）
+      const owner = window.__ferroDrag.owner;
+      const ok = (isRight && owner === 'right') || (isLeft && owner === 'left') || (!owner && window.__ferroDrag.acquire(e));
+      if (!ok) return;
+      anchorFilms(); // 培养皿切面世界位置/朝向冻结：只移动磁铁，切面不动
+      dragging = true;
+      const n = new THREE.Vector3(); V.camera.getWorldDirection(n);
+      plane.setFromNormalAndCoplanarPoint(n, hits[0].point);
+      if (ray.ray.intersectPlane(plane, hitP)) offset.subVectors(V.pose.pos, hitP);
+      e.preventDefault();
     });
     window.addEventListener('pointermove', e => {
-      if (!dragging || !dragMode) return;
+      if (!dragging) return;
       if (!window.__ferroDrag.isOwner(e)) { dragging = false; window.__ferroDrag.clear(); return; }
       setNdc(e); ray.setFromCamera(ndc, V.camera);
       if (ray.ray.intersectPlane(plane, hitP)) {
@@ -392,12 +420,15 @@
         V.pose.pos.y = Math.max(-1.5, Math.min(1.8, V.pose.pos.y));
         V.pose.pos.z = Math.max(-2.5, Math.min(2.5, V.pose.pos.z));
         V.magnetObj.position.copy(V.pose.pos);
-        V.applyFilm();
+        V.applyFilm(); // 锚定后切面位置/朝向不变，仅 uModel/uInvModel 与显影图纹变化
+        // 物理/姿态共享给分屏视图（显色参数仍各自独立）
+        splitViews.forEach(s => { s.pose.pos.copy(V.pose.pos); s.magnetObj.position.copy(V.pose.pos); s.applyFilm(); });
       }
     });
     const up = e => { dragging = false; if (e) window.__ferroDrag.release(e); };
     window.addEventListener('pointerup', up);
     dom.addEventListener('pointerleave', up);
+    dom.addEventListener('contextmenu', e => e.preventDefault());
   }
 
   // 中键拖动：只改磁铁整体旋转角 spin°（水平 0.35°/px）；不旋转 3D 视角、不改 tilt°，培养皿切面角度恒定
@@ -510,10 +541,11 @@
     window.__app = {
       get V() { return V; },
       get dock() { return dock; },
-      getCfg, applyParam, setView, setSplitTarget, toggleSplit, presetGlow3D, presetSameSource, presetArray,
+      getCfg, applyParam, setView, setSplitTarget, toggleSplit, presetGlow3D, presetSameSource, presetArray, resetMagnet, resetAll,
       getSplitTarget: () => splitTarget,
       getSplitViews: () => splitViews,
       isSpinning: () => spinMode,
+      isDragMode: () => dragMode,
       getSpinDeg: () => V.cfg.spinDeg,
       isSplitOpen: () => splitOpen
     };
