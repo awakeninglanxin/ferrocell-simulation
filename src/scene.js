@@ -205,16 +205,18 @@ function makeView(container, initCfg, opts) {
     const halfEff = c.type === 'bar' ? c.half : (c.type === 'array' ? 0.16 : Physics.RING_AXIAL_HALF);
     const zAxis = new THREE.Vector3(0, 0, 1);
 
+    // 切面朝向只由磁铁类型与显影膜位置决定的世界固定轴，绝不随 tilt°/spin° 旋转
+    const fixedN = this.fixedFilmAxis();
     const placeOnAxis = (m, sign) => {
-      const n = axisW.clone().multiplyScalar(sign).normalize();
+      const n = axisW.clone().multiplyScalar(sign).normalize(); // 位置仍沿当前磁轴跟随极面
       m.position.copy(pos).addScaledVector(n, halfEff + c.gap);
-      m.quaternion.setFromUnitVectors(zAxis, n); // PlaneGeometry 默认法向 +z → 对准 n
+      m.quaternion.setFromUnitVectors(zAxis, fixedN); // 朝向固定：培养皿切面本身旋转角度恒定
     };
     placeOnAxis(pN, 1);
     placeOnAxis(pS, -1);
-    // Bloch 对称中面：过磁铁中心、法向为磁轴（旧版误放在 N 极外侧 half+gap 处与 north 重叠）
+    // Bloch 对称中面：过磁铁中心、切面朝向同样固定
     pB.position.copy(pos);
-    pB.quaternion.setFromUnitVectors(zAxis, axisW.clone().normalize());
+    pB.quaternion.setFromUnitVectors(zAxis, fixedN);
     pD.rotation.set(-Math.PI / 2, 0, 0); pD.position.set(0, c.plateY, 0);
 
     const active = c.showPlate ? this.films[c.placeMode] : null;
@@ -240,19 +242,16 @@ function makeView(container, initCfg, opts) {
     this.syncFilmUniforms();
   };
 
-  V.currentFilmNormal = function () {
+  // 培养皿切面法向（世界系固定轴）：与磁铁 tilt°/spin° 完全解耦，保证滑动任一姿态参数时切面角度恒定
+  // 默认 tilt=0/spin=0 时与磁铁轴向一致（bar ±X、ring/array ±Y、dish +Y）；ring/array 与 south 同理。
+  V.fixedFilmAxis = function () {
     const c = this.cfg;
-    const q = new THREE.Quaternion(); this.magnetObj.getWorldQuaternion(q);
-    let n = new THREE.Vector3(0, 1, 0);
-    if (c.placeMode === 'dish') {
-      n.set(0, 1, 0);
-    } else {
-      // bar 磁轴沿局部 +X；ring/array 轴沿 +Y
-      if (c.type === 'bar') n.set(c.placeMode === 'south' ? -1 : 1, 0, 0);
-      else n.set(0, c.placeMode === 'south' ? -1 : 1, 0);
-      n.applyQuaternion(q);
-    }
-    return n.normalize();
+    if (c.placeMode === 'dish') return new THREE.Vector3(0, 1, 0);
+    const s = c.placeMode === 'south' ? -1 : 1;
+    return c.type === 'bar' ? new THREE.Vector3(s, 0, 0) : new THREE.Vector3(0, s, 0);
+  };
+  V.currentFilmNormal = function () {
+    return this.fixedFilmAxis();
   };
 
   V.syncFilmUniforms = function () {

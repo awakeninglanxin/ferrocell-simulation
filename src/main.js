@@ -53,18 +53,15 @@
   }
   function getCfg() { return getTargetView().cfg; }
 
-  // 磁铁姿态：tiltDeg 绕世界 Z 轴定磁轴/切面法向；spinDeg 绕「当前切面法向」自转磁铁。
-  //  - dish 模式：切面法向恒为世界 +Y → 磁铁绕 Y 转，磁轴扫过水平液层，显影图纹随 spin° 变化；
-  //  - N/S 贴面与 Bloch 中面：切面法向 = qTilt 作用下的磁轴（bar +X / ring,array +Y）
-  //    → 绕磁轴自转，磁轴方向与贴面位置/法向严格不随 spin° 变化，中键只改 spin° 时切面角度恒定。
-  // 两参数正交，spinDeg 即「旋转磁铁」按钮背后的角度，手动滑条/中键/自动旋转共用同一角。
+  // 磁铁姿态与培养皿切面彻底解耦：
+  //  - 切面朝向 fixedFilmAxis() 为世界固定轴（bar ±X、ring/array ±Y、dish +Y），绝不随 tilt°/spin° 旋转；
+  //  - tiltDeg 绕世界 Z 轴倾斜磁铁，spinDeg 绕该固定切面法向自转磁铁；
+  //  - 任何磁铁模型下滑 tilt° 或 spin° 只改变 B(r) 与显影图纹，切面本身旋转角度恒定。
+  // spinDeg 即「旋转磁铁」按钮背后的角度，手动滑条/中键/自动旋转共用同一角。
   function applyMagnetOrientation(view) {
     const v = view || V, c = v.cfg;
     const qTilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), (c.tiltDeg || 0) * Math.PI / 180);
-    const spinAxis = c.placeMode === 'dish'
-      ? new THREE.Vector3(0, 1, 0)
-      : (c.type === 'bar' ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0))
-          .applyQuaternion(qTilt).normalize();
+    const spinAxis = v.fixedFilmAxis();
     const qSpin = new THREE.Quaternion().setFromAxisAngle(spinAxis, (c.spinDeg || 0) * Math.PI / 180);
     v.pose.quat.copy(qSpin).multiply(qTilt);
     v.magnetObj.quaternion.copy(v.pose.quat);

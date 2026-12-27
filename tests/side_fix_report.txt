@@ -1,4 +1,4 @@
-PASS WebGL 着色程序链接可运行且显影膜可见（A18① 硬判据） ([{"name":"","ok":true}])
+PASS WebGL 着色程序链接可运行且显影膜可见（A18① 硬判据） ([{"name":"","ok":true},{"name":"","ok":true},{"name":"","ok":true},{"name":"","ok":true},{"name":"","ok":true},{"name":"","ok":true},{"name":"","ok":true}])
 PASS 用户原场景 plateY=-0.95 横放条形渲染成功
 PASS 皿面亮纹在 S 侧与 N 侧形成两个分离的纹理团核（左核 x<−0.8、右核 x>+0.8） ({"cxL":-1.15,"cxR":1.15,"wBip":1,"foci":[[1.37,0],[-1.37,0]]})
 PASS plateY -2.0→-1.4→-0.95→-0.5 每档液层图纹像素显著变化 ([{"frac":0.478,"rms":76.1},{"frac":0.442,"rms":70.7},{"frac":0.47,"rms":69.4}])
